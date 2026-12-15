@@ -660,9 +660,25 @@ kbd {
   bottom: max(20px, env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: repeat(2, auto);
+  grid-template-areas:
+    'fever fever'
+    'parry head';
   gap: 10px;
   align-items: end;
   justify-items: end;
+}
+
+.tbtn--fever {
+  grid-area: fever;
+  justify-self: end;
+}
+
+.tbtn--parry {
+  grid-area: parry;
+}
+
+.tbtn--head {
+  grid-area: head;
 }
 
 .tbtn {
@@ -729,32 +745,78 @@ kbd {
     min-width: 0;
     padding: 6px 9px 6px 6px;
     gap: 7px;
+    max-width: 168px;
   }
   .portrait {
-    width: 46px;
-    height: 46px;
+    width: 42px;
+    height: 42px;
+  }
+  .bars__head {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    gap: 5px;
+  }
+  .bars__head b {
+    font-size: 11px;
+  }
+  .bars__status {
+    display: none;
+  }
+  .bar {
+    height: 11px;
+  }
+  .bar__label {
+    font-size: 8px;
   }
   .hud__topright {
     min-width: 0;
     padding: 6px 10px;
   }
   .score b {
-    font-size: 19px;
+    font-size: 18px;
   }
   .combo {
-    font-size: 13px;
+    font-size: 12px;
+  }
+  /* 세로 화면: 웨이브 표시는 점수 패널 왼쪽으로 옮겨 겹침을 막는다 */
+  .hud__topcenter {
+    left: auto;
+    right: 116px;
+    transform: none;
+    text-align: right;
+    top: max(14px, env(safe-area-inset-top));
   }
   .wave {
-    font-size: 17px;
+    font-size: 15px;
+    letter-spacing: 0.12em;
   }
-  .wavehint {
+  .wave span {
+    font-size: 10px;
+  }
+  .timer {
+    font-size: 11px;
+  }
+  .wavehint,
+  .wavebar {
     display: none;
   }
-  .wavebar {
-    width: 130px;
+  /* 하단 아이콘은 우측 상단(점수 패널 아래)으로 */
+  .hud__bottom {
+    top: calc(max(12px, env(safe-area-inset-top)) + 66px);
+    bottom: auto;
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    transform: none;
+    gap: 6px;
   }
   .hud__bottom .skill {
     display: none;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+    border-radius: 10px;
   }
   .rules {
     grid-template-columns: 1fr;
@@ -768,8 +830,8 @@ kbd {
     font-size: 13px;
   }
   .tbtn--fever {
-    width: 76px;
-    height: 76px;
+    width: 78px;
+    height: 78px;
   }
   .joystick {
     width: 116px;
@@ -778,6 +840,30 @@ kbd {
   .joystick__knob {
     width: 50px;
     height: 50px;
+  }
+}
+
+@media (max-height: 470px) {
+  .rules {
+    display: none;
+  }
+  .panel {
+    padding: 16px 20px;
+  }
+  .panel__title {
+    font-size: 30px;
+  }
+  .panel__tagline {
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .cta {
+    margin-top: 12px;
+    padding: 12px 16px;
+    font-size: 15px;
+  }
+  .keys {
+    margin: 10px 0 2px;
   }
 }
 

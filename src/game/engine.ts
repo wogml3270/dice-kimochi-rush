@@ -94,6 +94,9 @@ export class GameModel {
   moveY = 0;
   headbuttCooldown = 0;
 
+  /** 최근 입력/판정 기록 (검증·디버깅용 링 버퍼) */
+  trace: Array<{ at: number; kind: string; detail?: string }> = [];
+
   private jabStreak = 0;
   private dashHitDone = false;
   private jabTimer = 0;
@@ -131,7 +134,7 @@ export class GameModel {
     this.player.y = clamp(this.player.y, this.arena.y + 30, this.arena.y + this.arena.h - 30);
     if (this.enemy) {
       this.enemy.homeX = this.arena.x + this.arena.w / 2;
-      this.enemy.homeY = this.arena.y + 96;
+      this.enemy.homeY = this.arena.y + 72;
     }
   }
 
@@ -158,7 +161,10 @@ export class GameModel {
     this.shake = 0;
     this.resultWin = false;
     this.waveClearTimer = 0;
-    this.player = createPlayer(this.arena.x + this.arena.w / 2, this.arena.y + this.arena.h * 0.72);
+    this.player = createPlayer(
+      this.arena.x + this.arena.w / 2,
+      this.arena.y + Math.max(this.arena.h * 0.72, 210),
+    );
     this.parry = createParryState();
     this.fever = createFeverState();
     this.projectiles = [];
@@ -190,6 +196,11 @@ export class GameModel {
     this.publish();
   }
 
+  private log(kind: string, detail?: string): void {
+    this.trace.push({ at: Number(this.time.toFixed(2)), kind, ...(detail ? { detail } : {}) });
+    if (this.trace.length > 30) this.trace.shift();
+  }
+
   setMove(x: number, y: number): void {
     this.moveX = clamp(x, -1, 1);
     this.moveY = clamp(y, -1, 1);
@@ -201,6 +212,7 @@ export class GameModel {
     if (this.phase !== 'playing') return;
     audio.unlock();
     if (tryParry(this.parry)) {
+      this.log('parry', `window=${CFG.parryWindow}s`);
       audio.play('mid');
       this.effects.ring(this.player.x, this.player.y, 62, '#FF2D2D', 0.35, 3);
       this.effects.sparkBurst(this.player.x, this.player.y, 10, '#FF2D2D', 180, 2);
@@ -216,6 +228,7 @@ export class GameModel {
     const dirX = Math.abs(mx) + Math.abs(my) > 0.2 ? mx : this.player.facing;
     const dirY = Math.abs(mx) + Math.abs(my) > 0.2 ? my : 0;
     startDash(this.player, dirX, dirY);
+    this.log('headbutt');
     this.headbuttCooldown = CFG.headbuttCooldown;
     this.dashHitDone = false;
     this.effects.ring(this.player.x, this.player.y, 54, '#F5C542', 0.3, 3);
@@ -231,13 +244,14 @@ export class GameModel {
     }
     audio.unlock();
     this.kimochi = 0;
+    this.log('fever');
     startFever(this.fever);
     audio.play('fever');
     audio.startFeverDrone();
     this.effects.flash('#F5C542', 0.45);
     this.effects.ring(this.player.x, this.player.y, 220, '#F5C542', 0.7, 8);
     this.effects.chipBurst(this.player.x, this.player.y, 40, 340);
-    this.effects.bubble(this.player.x, this.player.y - 70, QUOTES.fever[0], 'fever', 1.6);
+    this.effects.bubble(this.player.x, this.player.y - 104, QUOTES.fever[0], 'fever', 1.6);
     this.shake = 12;
     this.publish();
   }
@@ -329,12 +343,13 @@ export class GameModel {
       wave.subtitle,
       wave.hp,
       this.arena.x + this.arena.w / 2,
-      this.arena.y + 96,
+      this.arena.y + 72,
     );
     for (const p of this.projectiles) {
       this.effects.sparkBurst(p.x, p.y, 6, '#C9C3B8', 140, 2);
     }
     this.projectiles = [];
+    this.log('wave-start', `${wave.name}`);
     this.jabTimer = 1.7;
     this.heavyTimer = wave.heavyInterval * 0.8;
     this.deathTimer = Math.max(2.4, wave.deathInterval * 0.75);
@@ -346,12 +361,19 @@ export class GameModel {
   private endWave(): void {
     const bonus = waveClearBonus(this.waveTime, this.enemy?.hp ?? 0, this.enemy?.maxHp ?? 1);
     this.score += bonus;
+    // 프로토타입 배려: 웨이브 클리어 시 소량 회복 (기본 회복 없음 원칙의 예외)
+    if (this.hp < CFG.maxHp) {
+      const healed = Math.min(25, CFG.maxHp - this.hp);
+      this.hp += healed;
+      this.effects.text(this.player.x, this.player.y - 70, `+${Math.round(healed)} HP`, '#7BE58A', 22);
+    }
+    this.log('wave-clear', `wave=${this.waveIndex + 1}`);
     this.phase = 'waveClear';
     this.waveClearTimer = CFG.waveClearPause;
     this.projectiles = [];
     this.effects.ring(this.player.x, this.player.y, 160, '#F5C542', 0.6, 5);
     this.effects.chipBurst(this.player.x, this.player.y, 18, 260);
-    this.effects.bubble(this.player.x, this.player.y - 70, QUOTES.waveClear[0], 'pleasure', 1.6);
+    this.effects.bubble(this.player.x, this.player.y - 104, QUOTES.waveClear[0], 'pleasure', 1.6);
     audio.play('wave');
     this.publish();
   }
@@ -462,6 +484,7 @@ export class GameModel {
   // ------------------------------------------------------------------ combat
 
   private resolveParry(grade: AttackGrade, x: number, y: number): void {
+    this.log('parry-success', grade);
     const outcome = resolveHit(grade, { parried: true, hpRatio: this.hp / CFG.maxHp });
     this.combo = 0;
     this.jabStreak = 0;
@@ -477,7 +500,7 @@ export class GameModel {
       this.effects.ring(x, y, 150, '#FF2D2D', 0.5, 5);
       this.effects.text(x, y - 40, 'PARRY!', '#FF2D2D', 30);
       this.effects.text(x, y - 4, `+${outcome.kimochiDelta}%`, '#F5C542', 26);
-      this.effects.bubble(x, y - 80, QUOTES.parry[0], 'parry', 1.3);
+      this.effects.bubble(x, y - 100, QUOTES.parry[0], 'parry', 1.3);
       this.effects.flash('#FF2D2D', 0.28);
       if (this.enemy) this.enemy.stagger = 2;
       audio.play('parry');
@@ -505,6 +528,7 @@ export class GameModel {
     });
 
     this.hp = clamp(this.hp + outcome.hpDelta, 0, CFG.maxHp);
+    this.log('hit', `${grade} hp=${Math.round(this.hp)}`);
     const gauge = applyGauge(this.kimochi, outcome.kimochiDelta);
     this.kimochi = gauge.gauge;
 
@@ -519,7 +543,7 @@ export class GameModel {
       this.effects.sparkBurst(x, y, 8, '#BFBFBF', 170, 2);
       this.effects.text(this.player.x, this.player.y - 50, `${outcome.kimochiDelta}%`, '#FF8A8A', 18);
       if (Math.random() < CFG.jab.bubbleChance) {
-        this.effects.bubble(this.player.x, this.player.y - 78, pick(QUOTES.jab), 'tickle', 1.1);
+        this.effects.bubble(this.player.x, this.player.y - 106, pick(QUOTES.jab), 'tickle', 1.1);
       }
       audio.play('jab');
     } else if (grade === 'heavy') {
@@ -527,14 +551,14 @@ export class GameModel {
       this.effects.sparkBurst(x, y, 24, '#F5C542', 340, 3);
       this.effects.ring(x, y, 110, '#F5C542', 0.45, 4);
       this.effects.text(this.player.x, this.player.y - 56, `+${outcome.kimochiDelta}%`, '#F5C542', 26);
-      this.effects.bubble(this.player.x, this.player.y - 84, pick(QUOTES.heavy), 'pleasure', 1.3);
+      this.effects.bubble(this.player.x, this.player.y - 112, pick(QUOTES.heavy), 'pleasure', 1.3);
       this.effects.flash('#F5C542', 0.16);
       audio.play('heavy');
     } else {
       this.effects.chipBurst(x, y, 16, 300);
       this.effects.sparkBurst(x, y, 30, '#FF2D2D', 360, 3);
       this.effects.text(this.player.x, this.player.y - 56, `${outcome.hpDelta}`, '#FF5555', 30);
-      this.effects.bubble(this.player.x, this.player.y - 84, QUOTES.death[0], 'ko', 1.5);
+      this.effects.bubble(this.player.x, this.player.y - 112, QUOTES.death[0], 'ko', 1.5);
       this.effects.flash('#FF2D2D', 0.3);
       audio.play('heavy');
     }
@@ -550,7 +574,7 @@ export class GameModel {
     this.projectiles = [];
     this.effects.flash('#F5C542', 0.5);
     this.effects.chipBurst(this.player.x, this.player.y, 30, 300);
-    this.effects.bubble(this.player.x, this.player.y - 70, QUOTES.ko[0], 'ko', 2.2);
+    this.effects.bubble(this.player.x, this.player.y - 104, QUOTES.ko[0], 'ko', 2.2);
     audio.play('ko');
     this.publish();
   }

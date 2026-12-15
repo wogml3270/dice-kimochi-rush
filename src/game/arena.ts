@@ -706,13 +706,17 @@ function drawPlayer(ctx: CanvasRenderingContext2D, model: GameModel, sprites: Sp
   const img = pickSprite(sprites, model);
   drawDiceSprite(ctx, img, p.x, p.y, 156, p.facing, 1, null);
 
-  // 피격 플래시
+  // 피격 플래시 (가장자리만 붉게 번지는 링)
   if (p.hurtFlash > 0) {
+    const k = Math.min(1, p.hurtFlash * 3.2);
+    const g = ctx.createRadialGradient(p.x, p.y - 10, 20, p.x, p.y - 10, 96);
+    g.addColorStop(0, 'rgba(255,59,59,0)');
+    g.addColorStop(0.62, `rgba(255,59,59,${0.18 * k})`);
+    g.addColorStop(1, `rgba(255,59,59,${0.42 * k})`);
     ctx.save();
-    ctx.globalAlpha = Math.min(0.5, p.hurtFlash * 1.6);
-    ctx.fillStyle = '#FF3B3B';
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 52, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y - 10, 96, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1017,10 +1021,10 @@ function drawEffects(ctx: CanvasRenderingContext2D, model: GameModel): void {
 function drawBubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, mood: string, alpha: number): void {
   ctx.save();
   ctx.globalAlpha = alpha;
-  const size = mood === 'fever' ? 24 : 21;
+  const size = mood === 'fever' ? 19 : 17;
   ctx.font = `900 ${size}px ${FONT}`;
-  const w = ctx.measureText(text).width + 34;
-  const h = size + 24;
+  const w = ctx.measureText(text).width + 26;
+  const h = size + 18;
   const bx = x - w / 2;
   const by = y - h;
 

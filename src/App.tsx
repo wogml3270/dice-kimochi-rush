@@ -24,15 +24,21 @@ export default function App() {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const spritesRef = useRef<SpriteSet>(emptySprites());
-  const [isTouch] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      (window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window),
-  );
+  const [isTouch] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const forceTouch = new URLSearchParams(window.location.search).has('touch');
+    return forceTouch || window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  });
   const [bestScore, setBestScore] = useState<number>(() => {
     if (typeof localStorage === 'undefined') return 0;
     return Number(localStorage.getItem('dice-kimochi-best') ?? 0) || 0;
   });
+
+  // 디버그 쿼리(?debug)에서만 상태 노출 — 검증용
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('debug')) return;
+    (window as unknown as { __dice: GameModel }).__dice = model;
+  }, [model]);
 
   // 스프라이트 프리로드
   useEffect(() => {
