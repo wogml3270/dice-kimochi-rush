@@ -324,3 +324,49 @@ dice-kimochi-rush/
 ---
 
 **"자, 오늘의 접대를 시작하죠." — 다이스**
+
+---
+
+## 10. 테스트 프로토타입 (구현 완료)
+
+> 이 문서의 1~7장 기획을 바탕으로 만든 **플레이 가능한 웹 프로토타입**입니다.
+> 원작 캐릭터·세계관을 모티프로 한 비상업 팬 콘셉트이며, 아래 구현은 테스트용입니다.
+
+- **플레이 주소**: https://wogml3270.github.io/dice-kimochi-rush/
+- **스택**: Vite + React 18 + TypeScript + HTML5 Canvas 2D + Web Audio API
+- **테스트 웨이브**: 1. 우솝(짤짤이) → 2. 프랑키(강타) → 3. 조로(즉사 참격), 총 3웨이브
+- **조작**: `WASD`/방향키 이동 · `SPACE` 무장색 패기(판정 0.25s, 쿨 0.9s) · `SHIFT` 박치기 돌진 · `E` 황금 도끼 피버(게이지 100%) · `ESC`/`P` 일시정지 · `M` 음소거
+- **모바일**: 좌측 가상 조이스틱 + 우측 [패기]·[박치기]·[피버] 버튼 (터치 기기에서 자동 표시)
+- **부가 쿼리**: `?touch=1` 터치 UI 강제, `?debug=1` 게임 상태를 `window.__dice`로 노출
+
+### 실행
+
+```bash
+npm install
+npm run dev      # 개발 서버
+npm test         # Vitest (게이지·패링 계산 + 모델 통합 테스트)
+npm run build    # dist/ 정적 산출물
+```
+
+### 스프라이트
+
+`public/assets/sprites/dice-*.png` 6종은 `tools/extract_sprites.py`로
+`dice-sprite-sheet-v2.png`(1536×1024, 3×2 그리드)에서 크롭·배경 투명화한 결과물입니다.
+
+```bash
+python3 tools/extract_sprites.py <sprite-sheet.png> public/assets/sprites
+```
+
+### 배포
+
+GitHub Pages(`gh-pages` 브랜치 → `/`)에 `dist/` 산출물을 올려 서비스합니다.
+`.github/workflows/deploy.yml`로 Actions 자동 배포를 쓰려면, GitHub 연결 앱에
+워크플로 파일 쓰기(`workflows`) 권한이 필요합니다. 현재 연결에는 그 권한이 없어
+워크플로 파일을 `deploy/github-pages-workflow.yml`로 보관해 두었습니다
+(권한을 켠 뒤 `.github/workflows/deploy.yml`로 옮기면 됩니다).
+
+### 프로토타입에서 기획과 다른 점
+
+- 웨이브 클리어 시 HP 25 회복(3웨이브 완주가 가능하도록 둔 테스트용 예외) — 기본 무회복 원칙은 유지
+- 카리나의 거래·타나카 씨 아이템·주사위 통 파괴는 이번 범위에서 제외(로드맵 M4)
+- 적은 임시 카툰 실루엣 + 이름표로 표시

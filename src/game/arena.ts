@@ -623,7 +623,7 @@ function drawNamePlate(ctx: CanvasRenderingContext2D, e: Enemy): void {
 function drawEnemyHpBar(ctx: CanvasRenderingContext2D, e: Enemy): void {
   const w = 150;
   const x = e.x - w / 2;
-  const y = e.y - 80;
+  const y = e.y - 104;
   const ratio = Math.max(0, e.hp / e.maxHp);
   ctx.save();
   roundRect(ctx, x, y, w, 8, 4);
@@ -711,8 +711,8 @@ function drawPlayer(ctx: CanvasRenderingContext2D, model: GameModel, sprites: Sp
     const k = Math.min(1, p.hurtFlash * 3.2);
     const g = ctx.createRadialGradient(p.x, p.y - 10, 20, p.x, p.y - 10, 96);
     g.addColorStop(0, 'rgba(255,59,59,0)');
-    g.addColorStop(0.62, `rgba(255,59,59,${0.18 * k})`);
-    g.addColorStop(1, `rgba(255,59,59,${0.42 * k})`);
+    g.addColorStop(0.78, `rgba(255,59,59,${0.1 * k})`);
+    g.addColorStop(1, `rgba(255,59,59,${0.26 * k})`);
     ctx.save();
     ctx.fillStyle = g;
     ctx.beginPath();
