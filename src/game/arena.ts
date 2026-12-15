@@ -38,9 +38,14 @@ export function renderArena(
   ctx.fillStyle = '#05050A';
   ctx.fillRect(0, 0, cssW, cssH);
 
-  const scale = Math.min(cssW / w, cssH / h);
+  // Narrow portrait HUD uses two rows. Reserve canvas space so the enemy
+  // and the opening attack tell don't render underneath those cards.
+  const portraitInset = model.phase !== 'title' && cssW <= 700 && cssH > cssW
+    ? Math.min(78, cssH * 0.12)
+    : 0;
+  const scale = Math.min(cssW / w, (cssH - portraitInset) / h);
   const offX = (cssW - w * scale) / 2;
-  const offY = (cssH - h * scale) / 2;
+  const offY = portraitInset + (cssH - portraitInset - h * scale) / 2;
 
   ctx.save();
   ctx.translate(offX, offY);
@@ -73,10 +78,9 @@ export function renderArena(
     ctx.fillRect(0, 0, offX, cssH);
     ctx.fillRect(cssW - offX, 0, offX, cssH);
   }
-  if (offY > 0.5) {
-    ctx.fillRect(0, 0, cssW, offY);
-    ctx.fillRect(0, cssH - offY, cssW, offY);
-  }
+  if (offY > 0.5) ctx.fillRect(0, 0, cssW, offY);
+  const bottomGap = cssH - offY - h * scale;
+  if (bottomGap > 0.5) ctx.fillRect(0, cssH - bottomGap, cssW, bottomGap);
 }
 
 // ------------------------------------------------------------------ background
@@ -936,22 +940,6 @@ function drawOverlays(ctx: CanvasRenderingContext2D, model: GameModel): void {
     ctx.strokeStyle = GOLD_LIGHT;
     ctx.lineWidth = 2;
     ctx.strokeRect(14, 14, w - 28, h - 28);
-    ctx.restore();
-  }
-
-  // 피버 MAX 프롬프트
-  if (model.phase === 'playing' && model.kimochi >= 100 && !isFeverActive(model.fever)) {
-    const blink = 0.55 + Math.sin(model.time * 8) * 0.35;
-    ctx.save();
-    ctx.globalAlpha = blink;
-    ctx.font = `900 26px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = GOLD_LIGHT;
-    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-    ctx.lineWidth = 5;
-    const text = 'E · 황금 도끼 피버';
-    ctx.strokeText(text, w / 2, model.arena.y - 34);
-    ctx.fillText(text, w / 2, model.arena.y - 34);
     ctx.restore();
   }
 
