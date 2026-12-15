@@ -1,9 +1,10 @@
 /**
- * Canvas 2D 렌더러: 그랑 테소로 VIP룸 아레나, 다이스, 적 실루엣, 공격 예고선, 연출.
+ * Canvas 2D 렌더러: 그랑 테소로 VIP룸 아레나, 다이스, 적 스프라이트, 공격 예고선, 연출.
  * 게임 로직은 engine.ts에 있고, 여기서는 model을 읽어 그리기만 한다.
  */
 import type { GameModel } from './engine';
 import type { Enemy } from './entities/enemies';
+import type { EnemyKey } from './types';
 import { deathLineEnd, type Projectile } from './entities/projectiles';
 import { isFeverActive } from './systems/fever';
 import { isParryActive } from './systems/parry';
@@ -30,6 +31,7 @@ export function renderArena(
   cssH: number,
   dpr: number,
 ): void {
+  preloadArenaArt();
   const { w, h } = model.world;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssW, cssH);
@@ -140,8 +142,8 @@ function drawBackground(ctx: CanvasRenderingContext2D, model: GameModel): void {
 
   // 등벽의 거대 룰렛 (적 뒤쪽, HUD와 겹치지 않게 낮은 대비)
   drawRoulette(ctx, w / 2, model.arena.y + 44, fever, 168, 0.2);
-  drawDiceSculpture(ctx, 76, model.arena.y - 46, 26, model.time);
-  drawDiceSculpture(ctx, w - 76, model.arena.y - 46, 26, model.time + 1.4);
+  drawDiceSculpture(ctx, 76, model.arena.y - 46, 48, model.time);
+  drawDiceSculpture(ctx, w - 76, model.arena.y - 46, 48, model.time + 1.4);
 }
 
 function drawRoulette(
@@ -196,25 +198,8 @@ function drawDiceSculpture(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.save();
   ctx.translate(x, y + Math.sin(t) * 4);
   ctx.rotate(Math.sin(t * 0.6) * 0.12);
-  const r = 8;
-  roundRect(ctx, -size / 2, -size / 2, size, size, r);
-  ctx.fillStyle = 'rgba(28,22,38,0.9)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(245,197,66,0.5)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(245,197,66,0.75)';
-  for (const [dx, dy] of [
-    [-9, -9],
-    [9, -9],
-    [0, 0],
-    [-9, 9],
-    [9, 9],
-  ]) {
-    ctx.beginPath();
-    ctx.arc(dx * (size / 30), dy * (size / 30), 2.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.globalAlpha = 0.65;
+  drawProp(ctx, 'dice-barrel', 0, 0, size, size);
   ctx.restore();
 }
 
@@ -390,208 +375,89 @@ function drawEnemies(ctx: CanvasRenderingContext2D, model: GameModel): void {
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.fill();
 
-  const flash = e.flash;
-  const stagger = e.stagger > 0;
-
-  if (e.key === 'usopp') drawUsopp(ctx, e, flash, stagger);
-  else if (e.key === 'franky') drawFranky(ctx, e, flash, stagger);
-  else drawZoro(ctx, e, flash, stagger);
-
+  drawEnemySprite(ctx, model, e);
   drawNamePlate(ctx, e);
   drawEnemyHpBar(ctx, e);
   ctx.restore();
 }
 
-function silhouetteFill(ctx: CanvasRenderingContext2D, flash: number, base: string): void {
-  ctx.fillStyle = base;
-  if (flash > 0) {
-    ctx.fillStyle = `rgb(${Math.min(255, 80 + flash * 200)}, ${Math.min(255, 70 + flash * 190)}, ${Math.min(255, 60 + flash * 150)})`;
+const ENEMY_ART = {
+  usopp: { idle: 'enemy-usopp', height: 165, face: -1 },
+  franky: { idle: 'enemy-franky', charge: 'enemy-franky-charge', height: 176, chargeHeight: 166, face: -1, chargeFace: 1 },
+  zoro: { idle: 'enemy-zoro', charge: 'enemy-zoro-charge', height: 171, chargeHeight: 135, face: 1, chargeFace: 1 },
+} as const satisfies Record<EnemyKey, { idle: string; charge?: string; height: number; chargeHeight?: number; face: number; chargeFace?: number }>;
+
+const ART = new Map<string, HTMLImageElement>();
+
+function preloadArenaArt(): void {
+  if (ART.size) return;
+  for (const art of Object.values(ENEMY_ART)) {
+    getArt(art.idle);
+    if ('charge' in art) getArt(art.charge);
+  }
+  for (const name of ['dice-barrel', 'shot-jab', 'shot-heavy', 'slash-death']) {
+    getArt(name, 'arena', 'svg');
   }
 }
 
-function drawUsopp(ctx: CanvasRenderingContext2D, e: Enemy, flash: number, stagger: boolean): void {
-  ctx.save();
-  ctx.translate(e.x, e.y + (stagger ? 12 : 0));
-  ctx.rotate(stagger ? 0.08 : 0);
-
-  // 몸통(가느다란 곡예사)
-  silhouetteFill(ctx, flash, '#8A6239');
-  roundRect(ctx, -22, -18, 44, 74, 16);
-  ctx.fill();
-  // 목 + 머리
-  ctx.fillRect(-11, -30, 22, 16);
-  ctx.beginPath();
-  ctx.arc(0, -42, 24, 0, Math.PI * 2);
-  ctx.fill();
-  // 긴 코
-  ctx.beginPath();
-  ctx.moveTo(4, -46);
-  ctx.lineTo(42, -28);
-  ctx.lineTo(4, -26);
-  ctx.closePath();
-  ctx.fill();
-  // 모자
-  ctx.fillStyle = '#4A341D';
-  ctx.beginPath();
-  ctx.ellipse(0, -56, 26, 9, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(0, -58, 17, Math.PI, Math.PI * 2);
-  ctx.fill();
-  // 팔 + 새총
-  silhouetteFill(ctx, flash, '#7A5730');
-  roundRect(ctx, 18, -14, 16, 46, 8);
-  ctx.fill();
-  ctx.strokeStyle = '#C8A165';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(34, 16);
-  ctx.lineTo(48, -26);
-  ctx.moveTo(34, 16);
-  ctx.lineTo(52, -18);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(200,161,101,0.5)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(48, -26);
-  ctx.lineTo(52, -18);
-  ctx.stroke();
-
-  // 눈
-  ctx.fillStyle = '#FFF6E0';
-  ctx.beginPath();
-  ctx.arc(-7, -44, 4.4, 0, Math.PI * 2);
-  ctx.arc(9, -44, 4.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#231A10';
-  ctx.beginPath();
-  ctx.arc(-6, -44, 2, 0, Math.PI * 2);
-  ctx.arc(10, -44, 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawFranky(ctx: CanvasRenderingContext2D, e: Enemy, flash: number, stagger: boolean): void {
-  ctx.save();
-  ctx.translate(e.x, e.y + (stagger ? 10 : 0));
-  ctx.rotate(stagger ? -0.06 : 0);
-
-  // 어깨(거대 사각)
-  silhouetteFill(ctx, flash, '#377A9B');
-  roundRect(ctx, -74, -24, 148, 52, 20);
-  ctx.fill();
-  // 몸통
-  roundRect(ctx, -40, 8, 80, 62, 16);
-  ctx.fill();
-  // 팔
-  silhouetteFill(ctx, flash, '#2E6A88');
-  roundRect(ctx, -94, -14, 26, 66, 12);
-  ctx.fill();
-  roundRect(ctx, 68, -14, 26, 66, 12);
-  ctx.fill();
-  // 목 + 머리
-  silhouetteFill(ctx, flash, '#C9A06E');
-  ctx.fillRect(-13, -34, 26, 16);
-  silhouetteFill(ctx, flash, '#D8B27C');
-  roundRect(ctx, -26, -78, 52, 46, 14);
-  ctx.fill();
-  // 선글라스
-  ctx.fillStyle = '#101820';
-  roundRect(ctx, -22, -62, 44, 13, 5);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(127,211,240,0.85)';
-  roundRect(ctx, -19, -60, 15, 9, 3);
-  ctx.fill();
-  roundRect(ctx, 4, -60, 15, 9, 3);
-  ctx.fill();
-  // 헤어
-  ctx.strokeStyle = '#3E7EA0';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(-22, -72);
-  ctx.lineTo(0, -94);
-  ctx.lineTo(22, -72);
-  ctx.stroke();
-  // 가슴 별
-  ctx.fillStyle = GOLD;
-  star(ctx, 0, 30, 5, 12, 6);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawZoro(ctx: CanvasRenderingContext2D, e: Enemy, flash: number, stagger: boolean): void {
-  ctx.save();
-  ctx.translate(e.x, e.y + (stagger ? 14 : 0));
-  ctx.rotate(stagger ? 0.1 : 0.02);
-
-  // 하카마 실루엣
-  silhouetteFill(ctx, flash, '#356A4A');
-  ctx.beginPath();
-  ctx.moveTo(-44, 74);
-  ctx.lineTo(-30, 0);
-  ctx.lineTo(30, 0);
-  ctx.lineTo(46, 74);
-  ctx.closePath();
-  ctx.fill();
-  // 상체
-  roundRect(ctx, -34, -36, 68, 44, 12);
-  ctx.fill();
-  // 팔
-  silhouetteFill(ctx, flash, '#2A5940');
-  roundRect(ctx, -50, -30, 18, 54, 9);
-  ctx.fill();
-  roundRect(ctx, 32, -30, 18, 54, 9);
-  ctx.fill();
-  // 머리 + 두건
-  silhouetteFill(ctx, flash, '#C79A6B');
-  ctx.beginPath();
-  ctx.arc(0, -56, 22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1B3B2A';
-  ctx.beginPath();
-  ctx.arc(0, -62, 22, Math.PI, Math.PI * 2);
-  ctx.fill();
-  ctx.fillRect(-22, -63, 44, 6);
-  // 눈(사나운)
-  ctx.strokeStyle = '#24180F';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-14, -54);
-  ctx.lineTo(-4, -51);
-  ctx.moveTo(14, -54);
-  ctx.lineTo(4, -51);
-  ctx.stroke();
-
-  // 삼도류 검
-  const sway = Math.sin(e.anim * 2) * 3;
-  for (const [dx, dy, ang] of [
-    [-44, 10, -0.5],
-    [44, 4, 0.62],
-    [0, -30, 1.35],
-  ] as Array<[number, number, number]>) {
-    ctx.save();
-    ctx.translate(dx, dy);
-    ctx.rotate(ang + sway * 0.01);
-    ctx.strokeStyle = '#D9DEE6';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(0, -4);
-    ctx.lineTo(0, -78);
-    ctx.stroke();
-    ctx.strokeStyle = '#2C1E12';
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(0, -4);
-    ctx.lineTo(0, 16);
-    ctx.stroke();
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-9, -4);
-    ctx.lineTo(9, -4);
-    ctx.stroke();
-    ctx.restore();
+function getArt(name: string, folder = 'sprites', ext = 'png'): HTMLImageElement | undefined {
+  const key = `${folder}/${name}.${ext}`;
+  let image = ART.get(key);
+  if (!image) {
+    image = new Image();
+    image.src = `${import.meta.env.BASE_URL}assets/${key}`;
+    ART.set(key, image);
   }
+  return image.complete && image.naturalWidth > 0 ? image : undefined;
+}
+
+function drawProp(
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const img = getArt(name, 'arena', 'svg');
+  if (!img) return;
+  ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+}
+
+function drawEnemySprite(ctx: CanvasRenderingContext2D, model: GameModel, e: Enemy): void {
+  const art = ENEMY_ART[e.key];
+  const staggered = e.stagger > 0;
+  const charging = !staggered && model.projectiles.some(p =>
+    !p.dead && (!p.fired || p.kind === 'death') &&
+    Math.hypot(p.origin.x - e.x, p.origin.y - (e.y + 40)) < 86 &&
+    (e.key === 'usopp' || (e.key === 'franky' && p.kind === 'heavy') || (e.key === 'zoro' && p.kind === 'death')),
+  );
+  const idle = getArt(art.idle);
+  const charge = 'charge' in art ? getArt(art.charge) : undefined;
+  const img = (charging ? charge ?? idle : idle) ?? charge;
+  if (!img) return;
+
+  const chargePose = img === charge && 'chargeHeight' in art;
+  const height = chargePose ? art.chargeHeight : art.height;
+  const facing = chargePose ? art.chargeFace : art.face;
+  const drawW = Math.round(height * img.naturalWidth / img.naturalHeight);
+  const drawX = -Math.round(drawW / 2);
+  const drawY = 82 - height;
+  const lean = staggered ? 0.10 : charging && !charge ? -0.085 : 0;
+
+  ctx.save();
+  ctx.translate(Math.round(e.x), Math.round(e.y) + (staggered ? 7 : 0));
+  ctx.scale(facing, 1);
+  ctx.rotate(lean);
+  ctx.imageSmoothingEnabled = false;
+  if (e.flash > 0) {
+    ctx.filter = `brightness(${1 + e.flash * 0.6})`;
+  }
+  if (charging) {
+    ctx.shadowColor = e.key === 'zoro' ? '#FF394B' : e.key === 'franky' ? '#F5C542' : '#D7DBEC';
+    ctx.shadowBlur = 13;
+  }
+  ctx.drawImage(img, drawX, drawY, drawW, height);
   ctx.restore();
 }
 
@@ -800,14 +666,9 @@ function drawJab(ctx: CanvasRenderingContext2D, p: Projectile): void {
   ctx.lineTo(p.x, p.y);
   ctx.stroke();
 
-  ctx.fillStyle = '#E8E8E8';
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#8C8C8C';
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, p.r * 0.55, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(Math.atan2(p.vy, p.vx));
+  drawProp(ctx, 'shot-jab', 0, 0, p.r * 2.8, p.r * 2.1);
   ctx.restore();
 }
 
@@ -851,14 +712,11 @@ function drawHeavy(ctx: CanvasRenderingContext2D, p: Projectile, model: GameMode
   ctx.lineTo(p.x, p.y);
   ctx.stroke();
 
-  ctx.fillStyle = GOLD;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = GOLD_LIGHT;
-  ctx.beginPath();
-  ctx.arc(p.x - p.r * 0.25, p.y - p.r * 0.25, p.r * 0.5, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(Math.atan2(p.vy, p.vx));
+  drawProp(ctx, 'shot-heavy', 0, 0, p.r * 2.55, p.r * 2.15);
+  ctx.restore();
 
   ctx.save();
   ctx.translate(p.x, p.y);
@@ -902,12 +760,8 @@ function drawDeathSlash(ctx: CanvasRenderingContext2D, p: Projectile, model: Gam
   ctx.lineTo(len, 0);
   ctx.stroke();
 
-  ctx.strokeStyle = `rgba(60,0,0,${alpha * 0.8})`;
-  ctx.lineWidth = 22 * (1 - t * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(len, 0);
-  ctx.stroke();
+  ctx.globalAlpha = alpha;
+  drawProp(ctx, 'slash-death', len / 2, 0, len, thickness * 2);
   ctx.restore();
 }
 
@@ -1138,18 +992,5 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
   ctx.lineTo(x, y + radius);
   ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-}
-
-function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, spikes: number, outer: number, inner: number): void {
-  ctx.beginPath();
-  for (let i = 0; i < spikes * 2; i += 1) {
-    const r = i % 2 === 0 ? outer : inner;
-    const ang = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
-    const x = cx + Math.cos(ang) * r;
-    const y = cy + Math.sin(ang) * r;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
   ctx.closePath();
 }

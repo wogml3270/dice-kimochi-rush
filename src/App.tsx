@@ -135,6 +135,7 @@ export default function App() {
         <HUD
           snap={snap}
           sprite={spriteUrl}
+          isTouch={isTouch}
           onMute={() => model.toggleMute()}
           onPause={() => model.togglePause()}
         />

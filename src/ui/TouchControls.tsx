@@ -89,7 +89,7 @@ export function TouchControls({ model, snap }: Props) {
           }}
         >
           피버
-          <span className="tbtn__sub">{snap.feverActive ? 'MAX!' : `${Math.round(snap.kimochi)}%`}</span>
+          <span className="tbtn__sub">{snap.feverActive ? '발동 중' : snap.feverReady ? '준비 완료' : `${Math.min(99, Math.round(snap.kimochi))}%`}</span>
         </button>
         <button
           type="button"
