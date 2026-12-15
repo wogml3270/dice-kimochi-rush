@@ -148,7 +148,7 @@ body {
 
 .bar {
   position: relative;
-  height: 14px;
+  height: 15px;
   border-radius: 7px;
   background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
@@ -182,9 +182,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 7px;
-  font-size: 9.5px;
-  font-weight: 800;
+  padding: 0 4px;
+  font-size: 10.5px;
+  font-weight: 900;
   letter-spacing: 0.06em;
   color: #fff;
   text-shadow:
@@ -194,6 +194,13 @@ body {
 
 .bar--kimochi .bar__label {
   color: #fff8e1;
+}
+
+.bar__label span {
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgba(6, 5, 10, 0.55);
+  line-height: 13px;
 }
 
 /* -------------------------------------------------------------- top center */
