@@ -89,10 +89,22 @@ export default function Duel() {
     m.setGuard(false);
     setKnob({ x: 0, y: 0 });
   };
+  const applyDebug = () => {
+    // 검증용 ?debug 쿼리에서만 동작한다.
+    const params = new URLSearchParams(location.search);
+    if (!params.has('debug')) return;
+    const stage = Number(params.get('stage'));
+    if (Number.isFinite(stage) && stage > 1) m.startAt(Math.min(STAGES.length - 1, stage - 1));
+    const charge = Number(params.get('charge'));
+    if (Number.isFinite(charge) && charge > 0) m.charge = Math.min(RULES.maxCharge, charge);
+    const hp = Number(params.get('bosshp'));
+    if (Number.isFinite(hp) && hp > 0) m.bossHp = Math.min(m.stage.hp, hp);
+  };
   const startRun = () => {
     sound.unlock();
     clearInput();
     m.start();
+    applyDebug();
     rerender();
   };
   const nextStage = () => {
