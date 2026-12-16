@@ -40,8 +40,8 @@ function Bar({
 }
 
 function statLine(m: DuelModel) {
-  const cleared = m.phase === 'win' ? STAGES.length : m.stageIndex;
-  return `격파 ${cleared}/${STAGES.length} · 저스트 ${m.stats.just}회 · 가드 ${m.stats.guarded}회 · 피격 ${m.stats.naked}회 · 러시 ${m.stats.rushes}회 · 도끼 ${m.stats.swings}타 · 누적 피해 ${m.stats.damageTaken}`;
+  const cleared = m.phase === 'win' ? STAGES.length : m.phase === 'stageClear' ? m.stageIndex + 1 : m.stageIndex;
+  return `격파 ${cleared}/${STAGES.length} · 저스트 ${m.stats.just}회 · 가드 ${m.stats.guarded}회 · 맨몸 피격 ${m.stats.naked}회 · 러시 ${m.stats.rushes}회 · 도끼 ${m.stats.swings}타 · 받은 피해 ${m.stats.damageTaken}`;
 }
 
 export default function Duel() {
