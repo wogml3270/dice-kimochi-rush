@@ -21,8 +21,8 @@ export const SIZE = 480;
 
 /** 무대 위 두 사람의 발 위치. 화면 비율과 관계없이 항상 같다. */
 export const SPOT = {
-  dice: { x: 168, y: 400 },
-  enemy: { x: 328, y: 398 },
+  dice: { x: 140, y: 400 },
+  enemy: { x: 342, y: 398 },
 } as const;
 
 export type Phase = 'intro' | 'fight' | 'shop' | 'win' | 'lose' | 'paused';
