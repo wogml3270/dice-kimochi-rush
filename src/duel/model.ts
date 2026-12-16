@@ -756,11 +756,11 @@ export class DuelModel {
     this.idleTimer -= dt;
     const def = this.stage;
     const d = distance(b, p);
-    if (d > 112) {
+    if (d > 98) {
       const ang = Math.atan2(p.y - b.y, p.x - b.x);
       this.pushBoss(Math.cos(ang) * def.speed * dt, Math.sin(ang) * def.speed * dt);
       this.bossWalkAt = this.time;
-    } else if (d < 74) {
+    } else if (d < 66) {
       const ang = Math.atan2(b.y - p.y, b.x - p.x);
       this.pushBoss(Math.cos(ang) * def.speed * 0.5 * dt, Math.sin(ang) * def.speed * 0.5 * dt);
       this.bossWalkAt = this.time;
