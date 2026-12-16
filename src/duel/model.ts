@@ -563,8 +563,10 @@ export class DuelModel {
   }
 
   attack(): boolean {
-    if (this.phase !== 'fight' || this.isGuarding() || this.stunned) return false;
+    if (this.phase !== 'fight' || this.stunned) return false;
     if (this.pendingSwing || this.time < this.swingUntil || this.time < this.dashUntil) return false;
+    // 공격을 시작하면 켜져 있던 패기는 풀린다 (패기 → 반격 캔슬).
+    this.guardHeld = false;
     const next = this.time <= this.comboExpireAt ? (this.comboIndex + 1) % 3 : 0;
     this.comboIndex = next;
     this.aim = this.faceTarget();
@@ -1222,7 +1224,7 @@ export class DuelModel {
 
   hint(): { text: string; tone: HintTone } {
     if (this.phase === 'intro') {
-      return { text: '청록 공격은 패기(K)로 받아 기모찌를 채우고, 빨간 경고는 대시(Shift)로 피해!', tone: 'idle' };
+      return { text: '청록 공격은 패기로 받아 기모찌를 채우고, 빨간 경고는 대시로 피해!', tone: 'idle' };
     }
     if (this.phase === 'paused') return { text: '일시 정지', tone: 'idle' };
     if (this.phase === 'stageClear') return { text: '격파! 다음 상대가 기다린다.', tone: 'gold' };
@@ -1234,11 +1236,11 @@ export class DuelModel {
         if (a.feintDone) return { text: '훼이크였다! 지금 진짜 공격이 온다!', tone: 'red' };
         return { text: '경고가 번쩍인다… 훼이크일 수도 있다!', tone: a.tone === 'danger' ? 'red' : 'blue' };
       }
-      if (a.tone === 'danger') return { text: '빨간 경고! 대시(Shift)로 피해 — ' + a.label, tone: 'red' };
-      return { text: '청록 공격! 패기(K)로 받아내 — ' + a.label, tone: 'blue' };
+      if (a.tone === 'danger') return { text: '빨간 경고! 대시로 피해 — ' + a.label, tone: 'red' };
+      return { text: '청록 공격! 패기로 받아내 — ' + a.label, tone: 'blue' };
     }
     if (this.time < this.staggerUntil) return { text: '빈틈! 지금 도끼를 쏟아부어라!', tone: 'gold' };
-    if (this.charge >= RULES.maxCharge) return { text: '기모찌 MAX — 황금 도끼(E)로 한 방!', tone: 'gold' };
-    return { text: '청록은 패기(K), 빨강은 대시로! 틈을 봐서 공격(Space/J).', tone: 'idle' };
+    if (this.charge >= RULES.maxCharge) return { text: '기모찌 MAX — 황금 도끼로 한 방!', tone: 'gold' };
+    return { text: '청록은 패기, 빨강은 대시로! 틈을 봐서 공격하자.', tone: 'idle' };
   }
 }

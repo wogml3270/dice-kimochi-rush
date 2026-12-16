@@ -151,6 +151,15 @@ describe('player offense', () => {
     expect(m.special()).toBe(false);
     expect(m.charge).toBe(99);
   });
+
+  it('starting an attack lowers a raised guard so guard can cancel into a counterattack', () => {
+    const { m } = make(0);
+    m.setGuard(true);
+    expect(m.isGuarding()).toBe(true);
+    expect(m.attack()).toBe(true);
+    expect(m.guardHeld).toBe(false);
+    expect(m.isGuarding()).toBe(false);
+  });
 });
 
 describe('boss patterns', () => {

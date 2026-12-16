@@ -236,17 +236,6 @@ export default function Duel() {
   const next = STAGES[Math.min(STAGES.length - 1, m.stageIndex + 1)];
   const bossPct = Math.max(0, Math.min(100, (m.bossHp / stage.hp) * 100));
 
-  const guardDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    sound.unlock();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    m.setGuard(true);
-    rerender();
-  };
-  const guardUp = () => {
-    m.setGuard(false);
-    rerender();
-  };
   const attackDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     sound.unlock();
@@ -267,8 +256,8 @@ export default function Duel() {
               {stage.name} <small>{stage.title}</small>
             </h2>
             <p className="du-card__lead">
-              해적선 갑판에 올랐다. <b className="t-blue">청록 오라</b> 공격은 <b>패기(K)</b>로 받아내 기모찌를 채우고,
-              <b className="t-red"> 빨간 경고(!)</b>는 <b>대시(Shift)</b>로 피해. 적 HP를 0으로 만들면 격파다.
+              해적선 갑판에 올랐다. <b className="t-blue">청록 오라</b> 공격은 <b>{touch ? '패기 버튼' : '패기(K)'}</b>로 받아내 기모찌를 채우고,
+              <b className="t-red"> 빨간 경고(!)</b>는 <b>{touch ? '대시 버튼' : '대시(Shift)'}</b>로 피해. 적 HP를 0으로 만들면 격파다.
             </p>
             <ol className="du-roster">
               {STAGES.map((s, i) => (
@@ -399,8 +388,8 @@ export default function Duel() {
         </div>
 
         <div className="du-legend" aria-label="공격 구분">
-          <span className="du-chip du-chip--blue">청록 = 패기(K) 받기 +38</span>
-          <span className="du-chip du-chip--red">빨강 ! = 대시(Shift) 회피</span>
+          <span className="du-chip du-chip--blue">청록 = {touch ? '패기 버튼' : '패기(K)'} 받기 +38</span>
+          <span className="du-chip du-chip--red">빨강 ! = {touch ? '대시 버튼' : '대시(Shift)'} 회피</span>
         </div>
 
         <div className={'du-call du-call--' + hint.tone} aria-live="polite">
@@ -442,16 +431,18 @@ export default function Duel() {
               <div className="du-pad">
                 <button
                   type="button"
-                  className={'du-btn du-btn--guard' + (m.isGuarding() ? ' is-on' : '') + (m.guardBroken ? ' is-broken' : '')}
+                  className={'du-btn du-btn--guard' + (m.guardHeld ? ' is-on' : '') + (m.guardBroken ? ' is-broken' : '')}
                   disabled={!online}
-                  onPointerDown={guardDown}
-                  onPointerUp={guardUp}
-                  onPointerCancel={guardUp}
-                  onLostPointerCapture={guardUp}
+                  aria-pressed={m.guardHeld}
+                  onClick={() => {
+                    sound.unlock();
+                    m.setGuard(!m.guardHeld);
+                    rerender();
+                  }}
                   onContextMenu={e => e.preventDefault()}
                 >
                   패기
-                  <small>{m.guardBroken ? '봉인!' : '누르고 가드'}</small>
+                  <small>{m.guardBroken ? '봉인!' : m.guardHeld ? 'ON · 다시 탭' : '탭해서 가드'}</small>
                 </button>
                 <button
                   type="button"
