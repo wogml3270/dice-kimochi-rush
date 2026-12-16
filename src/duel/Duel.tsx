@@ -598,7 +598,6 @@ export default function Duel() {
 
             <div className={'du-stage' + (m.armored ? ' is-armored' : '')}>
               <canvas ref={canvas} aria-label="다이스와 밀짚모자 해적의 정면 결투" />
-              {overlay}
             </div>
 
             <div className={'du-call du-call--' + hint.tone} aria-live="polite">
@@ -708,6 +707,7 @@ export default function Duel() {
           </aside>
         </div>
 
+        {overlay}
         {shopOverlay}
         <footer className="du-footer">
           <span>테소로의 VIP룸 · 밀짚모자 해적단 4인</span>
