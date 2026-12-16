@@ -1,0 +1,116 @@
+.duel {
+  --du-gold: #f0bf75;
+  --du-text: #fff0dc;
+  --du-line: #624650;
+  --du-board: min(510px, max(275px, calc(100dvh - 222px)));
+  position: fixed; inset: 0; overflow: auto; overscroll-behavior: contain;
+  padding: max(13px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(11px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  color: var(--du-text);
+  background: radial-gradient(ellipse at 50% 24%, #312131 0, #15101b 53%, #0d0b13 90%);
+}
+.duel__shell {
+  width: min(100%,var(--du-board)); margin: 0 auto; display: grid; gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.du-head { display: flex; justify-content: space-between; align-items: end; gap: 8px; }
+.du-kicker { margin: 0; color: #dcb087; letter-spacing: .16em; font-size: 10px; font-weight: 800; }
+.du-head h1 { font-size: clamp(23px, 5vw, 35px); line-height: 1.04; margin: 4px 0 0; letter-spacing: -.065em; }
+.du-head__tools { display: flex; gap: 5px; flex-shrink: 0; }
+.du-head__tools button {
+  font: inherit; font-size: 11px; padding: 0 8px; min-height: 35px; color: #f3d7bd;
+  background: #2a1e28; border: 1px solid #6b4b52; border-radius: 5px; cursor: pointer;
+}
+.du-head__tools button:disabled { opacity: .47; cursor: default; }
+.du-meters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+.du-meter { min-width: 0; background: #211822; border: 1px solid #684952; border-radius: 4px; padding: 5px 6px; }
+.du-meter__cap { display: flex; justify-content: space-between; gap: 3px; align-items: baseline; font-size: 10px; white-space: nowrap; }
+.du-meter__cap b { font-size: 13px; }
+.du-meter__cap small { color: #ccb0ac; font-weight: 500; font-size: 8px; }
+.du-meter meter { display: block; appearance: none; width: 100%; height: 7px; margin-top: 3px; border: 0; background: #463041; }
+.du-meter meter::-webkit-meter-bar { background: #463041; border: 0; border-radius: 0; }
+.du-meter meter::-webkit-meter-optimum-value { background: var(--fill); border-radius: 0; }
+.du-meter meter::-moz-meter-bar { background: var(--fill); }
+.du-meter--hp { --fill:#fe8c89; }
+.du-meter--meter, .du-meter--charged { --fill:#efbc65; }
+.du-meter--charged { border-color: #d9a962; background: #3b2a2b; }
+.du-meter--boss { --fill:#a893da; }
+.du-stage { position: relative; background: #1e1525; border: 1px solid #8b634f; border-radius: 7px; overflow: hidden; }
+.du-stage canvas { display: block; width: 100%; aspect-ratio: 1; height: auto; }
+.du-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 18px; background: #0f0915a8; }
+.du-card {
+  width: min(100%, 315px); text-align: center; padding: clamp(11px,4vw,23px);
+  background: #221824f8; border: 1px solid #aa7c59; border-radius: 7px;
+  box-shadow: 0 10px 36px #0007, inset 0 0 0 3px #4f3443;
+}
+.du-card h2 { color: var(--du-text); font-size: clamp(22px,5vw,31px); line-height: 1.04; margin: 7px 0; letter-spacing: -.05em; }
+.du-card p:not(.du-kicker) { font-size: 13px; line-height: 1.6; color: #efd9c7; margin: 0 0 12px; word-break: keep-all; }
+.du-primary {
+  display: block; width: 100%; min-height: 39px; background: #efbc75; font: inherit; font-weight: 900; color: #2d1e24;
+  border: 1px solid #ffdd9d; border-radius: 4px; cursor: pointer;
+}
+.du-call {
+  border: 1px solid #6a4d58; border-radius: 5px; background: #251a27;
+  font-size: 12px; font-weight: 750; line-height: 1.25; min-height: 36px;
+  display: flex; align-items: center; gap: 8px; padding: 4px 7px;
+}
+.du-call--tell { background: #462630; border-color: #b47562; }
+.du-call--open { background: #243535; border-color: #639186; }
+.du-beats { display: flex; gap: 3px; flex-shrink: 0; }
+.du-beats span { height: 7px; width: 6px; border: 1px solid #9f7a7b; border-radius: 1px; }
+.du-beats .is-now { background: #f8cc86; border-color: #f8cc86; }
+.du-controls {
+  min-height: 28px; display: flex; justify-content: center; align-items: center; gap: 6px;
+  color: #e5cabe; text-align: center; font-size: 12px;
+}
+.du-controls kbd { font-size: 10px; color: #f7cd94; border: 1px solid #74524e; border-radius: 3px; padding: 2px 4px; }
+.du-controls i { margin: 0 4px; border-left: 1px solid #644852; }
+.duel--touch .du-controls { min-height: 83px; justify-content: space-between; padding: 0 10px; }
+.du-stick, .du-axe { touch-action: none; user-select: none; -webkit-user-select: none; }
+.du-stick {
+  width: 78px; height: 78px; border-radius: 50%; border: 1px solid #956962;
+  background: radial-gradient(ellipse, #503747, #271b29); position: relative;
+  display: grid; place-items: center; flex: 0 0 auto;
+}
+.du-stick div {
+  width: 33px; height: 33px; background: #77505e; border: 1px solid #c39b84; border-radius: 50%;
+  box-shadow: 0 2px 8px #0006;
+}
+.du-stick span { position: absolute; bottom: 5px; color: #e6c6b3; font-size: 9px; }
+.du-axe {
+  width: 116px; height: 64px; flex-shrink: 0; background: #422b36; border: 1px solid #bb8b74;
+  border-radius: 12px; color: #ffe8c9; font: inherit; font-size: 22px; font-weight: 950; cursor: pointer;
+}
+.du-axe small { display: block; font-size: 10px; color: inherit; opacity: .9; }
+.du-axe--charged { background: #efbc75; border-color: #ffe3a6; color: #332022; }
+.du-axe:active { filter: brightness(1.22); }
+.du-axe:disabled { opacity: .5; }
+.du-footer { display: flex; justify-content: space-between; gap: 6px; font-size: 9px; letter-spacing: .05em; color: #cca9a9; }
+.du-footer a { color: #dfb399; text-underline-offset: 3px; }
+.duel button:focus-visible, .duel a:focus-visible { outline: 2px solid #ffd887; outline-offset: 2px; }
+@media (min-width: 700px) and (min-height: 690px) {
+  .duel__shell { margin-top: min(3vh,27px); gap: 10px; }
+  .du-meter { padding: 6px 9px; }
+  .du-meter__cap { font-size: 12px; }
+  .du-call { font-size: 14px; padding: 5px 10px; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .duel { --du-board: 465px; }
+  .duel__shell { gap: 7px; }
+}
+@media (orientation: landscape) and (max-height: 570px) {
+  .duel { --du-board: min(54vw, max(207px,calc(100dvh - 132px))); padding-top: 6px; }
+  .duel__shell { gap: 4px; position: relative; }
+  .du-head h1 { font-size: 18px; }
+  .du-head .du-kicker { font-size: 8px; }
+  .du-head__tools button { min-height: 28px; font-size: 9px; }
+  .du-meter { padding: 2px 4px; }
+  .du-call { min-height: 26px; font-size: 10px; }
+  .duel--touch .du-controls { position: absolute; inset: 68px -119px 28px; pointer-events: none; padding: 0; }
+  .duel--touch .du-controls > * { pointer-events: auto; }
+  .du-axe { width: 105px; }
+  .du-card h2 { font-size: 19px; }
+  .du-card p:not(.du-kicker) { font-size: 11px; }
+}
+@media (orientation: landscape) and (max-height: 570px) and (max-width: 520px) {
+  .duel--touch .du-controls { position: static; min-height: 70px; }
+}
