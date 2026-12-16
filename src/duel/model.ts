@@ -1039,8 +1039,7 @@ export class DuelModel {
     this.shopsOpened++;
     this.rerollPrice = RULES.rerollPrice;
     this.offers = this.rollOffers(3);
-    const bonus = Math.round(RULES.clearGold * (this.has('golden-tip') ? 1.5 : 1));
-    this.addGold(bonus);
+    this.addGold(RULES.clearGold);
     this.sound('stageClear');
     this.addPopup(SPOT.dice.x, SPOT.dice.y - 170, '그란 테소로 상점 오픈!', 'gold', 18, 1.4);
     this.note('그란 테소로 상점 오픈 — 골드 ' + this.gold, 'gold');
