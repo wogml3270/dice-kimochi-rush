@@ -1074,13 +1074,14 @@ function drawWarnBanner(c: Ctx, a: ActiveAttack | null, lead: number) {
   c.lineWidth = 1;
   c.stroke();
 
-  // 콤보 핍
+  // 콤보 핍 — 게이지 아래 줄에 둔다(공격 이름과 겹치지 않게)
   if (a && a.def.hits.length > 1) {
     const total = a.def.hits.length;
+    const pipX = x + w - 168;
     for (let i = 0; i < total; i++) {
-      ellipse(c, x + 36 + i * 11, y + h - 6, 3.4, 3.4, i < a.hitIndex ? rgba('gold', 0.95) : 'rgba(255,255,255,0.22)');
+      ellipse(c, pipX + i * 10, y + h - 5, 3.2, 3.2, i < a.hitIndex ? rgba('gold', 0.95) : 'rgba(255,255,255,0.22)');
     }
-    label(c, `${Math.min(a.hitIndex + 1, total)}/${total}`, x + 40 + total * 11, y + h - 3, 'rgba(255,240,210,0.75)', 10, 3);
+    label(c, `${Math.min(a.hitIndex + 1, total)}/${total}`, pipX + total * 10 + 10, y + h - 4, 'rgba(255,240,210,0.8)', 10, 3);
   }
   c.restore();
 }
