@@ -48,6 +48,7 @@ export default function Duel() {
   const attackHeld = useRef(false);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const reduced = useRef(false);
+  const debugSlow = useRef(1);
   const rerender = () => frame(v => v + 1);
 
   const stopStick = () => {
@@ -135,6 +136,12 @@ export default function Duel() {
     setReduced();
     media.addEventListener('change', setReduced);
     const art = loadDuelArt();
+    // 검증용 ?debug&slow=N 에서만 시뮬레이션을 느리게 돌린다.
+    const dbg = new URLSearchParams(location.search);
+    if (dbg.has('debug')) {
+      const s = Number(dbg.get('slow'));
+      if (Number.isFinite(s) && s > 0) debugSlow.current = Math.min(20, s);
+    }
     let last = 0;
     let shown = 0;
     let raf = 0;
@@ -149,7 +156,7 @@ export default function Duel() {
     observer.observe(el);
     resize();
     const tick = (ms: number) => {
-      m.step(last ? (ms - last) / 1000 : 0);
+      m.step((last ? (ms - last) / 1000 : 0) / debugSlow.current);
       if (attackHeld.current && m.phase === 'fight') m.attack();
       last = ms;
       drawDuel(c, m, art, side, reduced.current);
@@ -268,8 +275,8 @@ export default function Duel() {
               {stage.name} <small>{stage.title}</small>
             </h2>
             <p className="du-card__lead">
-              해적선 갑판에 올랐다. <b className="t-blue">청록 오라</b> 공격은 <b>{touch ? '패기 버튼' : '패기(K)'}</b>로 받아내 기모찌를 채우고,
-              <b className="t-red"> 빨간 경고(!)</b>는 <b>{touch ? '대시 버튼' : '대시(Shift)'}</b>로 피해. 적 HP를 0으로 만들면 격파다.
+              해적선 갑판에 올랐다. <b className="t-blue">청록 오라</b> 공격은 <b>패기</b>로 받아 기모찌를 채우고,
+              <b className="t-red"> 빨간 경고(!)</b> 공격은 <b>대시</b>로 피해야 한다. 적 HP를 0으로 만들면 격파다.
             </p>
             <ol className="du-roster">
               {STAGES.map((s, i) => (
@@ -400,8 +407,8 @@ export default function Duel() {
         </div>
 
         <div className="du-legend" aria-label="공격 구분">
-          <span className="du-chip du-chip--blue">청록 = {touch ? '패기 버튼' : '패기(K)'} 받기 +38</span>
-          <span className="du-chip du-chip--red">빨강 ! = {touch ? '대시 버튼' : '대시(Shift)'} 회피</span>
+          <span className="du-chip du-chip--blue">청록 = 패기로 받기 +38</span>
+          <span className="du-chip du-chip--red">빨강 ! = 대시로 회피</span>
         </div>
 
         <div className={'du-call du-call--' + hint.tone} aria-live="polite">
