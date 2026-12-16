@@ -557,7 +557,7 @@ function drawDynamicBackdrop(c: Ctx, m: DuelModel, reduced: boolean) {
 
 // ───────────────────────────── fighters ─────────────────────────────
 
-const DICE_H = 176;
+const DICE_H = 202;
 const ENEMY_H: Record<string, number> = { franky: 196, sanji: 214, zoro: 198, luffy: 200 };
 const CHEST = { x: SPOT.dice.x + 4, y: SPOT.dice.y - 100 };
 
@@ -1519,6 +1519,39 @@ export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: 
       g.addColorStop(1, 'rgba(242,194,97,0)');
       c.fillStyle = g;
       c.fillRect(0, 0, width, height);
+    }
+    // VIP룸 사이드 마퀴 — 빈 여백을 금빛 장식으로 채운다
+    const unit = Math.min(ox, height) * 0.17;
+    for (let i = 0; i < 2; i++) {
+      const cx = i === 0 ? ox * 0.5 : width - ox * 0.5;
+      c.save();
+      c.globalAlpha = 0.22;
+      c.strokeStyle = '#f2c261';
+      c.lineWidth = Math.max(2, unit * 0.08);
+      for (let d = 0; d < 3; d++) {
+        const r = unit * (0.72 + d * 0.42);
+        c.beginPath();
+        c.arc(cx, height * 0.46, r, 0, Math.PI * 2);
+        c.stroke();
+      }
+      // 주사위 눈
+      c.fillStyle = '#f2c261';
+      for (let p = 0; p < 5; p++) {
+        const a = (p / 5) * Math.PI * 2 + Math.PI / 2;
+        c.beginPath();
+        c.arc(cx + Math.cos(a) * unit * 1.14, height * 0.46 + Math.sin(a) * unit * 1.14, unit * 0.19, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.beginPath();
+      c.arc(cx, height * 0.46, unit * 0.26, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = 0.35;
+      c.fillStyle = '#e8c98a';
+      c.font = `900 ${Math.max(10, unit * 0.26)}px system-ui, sans-serif`;
+      c.textAlign = 'center';
+      c.fillText('GRAN TESORO', cx, height * 0.46 + unit * 2.4);
+      c.fillText('VIP ROOM', cx, height * 0.46 + unit * 2.9);
+      c.restore();
     }
   }
   c.setTransform(k, 0, 0, k, ox, 0);

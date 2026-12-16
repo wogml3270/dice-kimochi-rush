@@ -58,8 +58,10 @@ export default function Duel() {
   const [m] = useState(() => new DuelModel(sound.play));
   const [, frame] = useState(0);
   const [muted, mute] = useState(false);
+  const [phone] = useState(() => new URLSearchParams(location.search).has('phone'));
   const [touch] = useState(
     () =>
+      new URLSearchParams(location.search).has('phone') ||
       new URLSearchParams(location.search).has('touch') ||
       matchMedia('(pointer: coarse)').matches ||
       navigator.maxTouchPoints > 0,
@@ -328,7 +330,7 @@ export default function Duel() {
   const armorTier = m.armorTier;
 
   const shopOverlay = m.phase === 'shop' ? (
-    <div className="du-cover du-cover--shop">
+    <div className="du-shopcover">
       <div className="du-shop" aria-live="polite">
         <div className="du-shop__head">
           <div>
@@ -460,7 +462,7 @@ export default function Duel() {
     ) : null;
 
   return (
-    <main className={'duel' + (touch ? ' duel--touch' : '')}>
+    <main className={'duel' + (touch ? ' duel--touch' : '') + (phone ? ' duel--phone' : '')}>
       <div className="duel__shell">
         <header className="du-head">
           <div className="du-head__brand">
@@ -588,7 +590,6 @@ export default function Duel() {
             <div className={'du-stage' + (m.armored ? ' is-armored' : '')}>
               <canvas ref={canvas} aria-label="다이스와 밀짚모자 해적의 정면 결투" />
               {overlay}
-              {shopOverlay}
             </div>
 
             <div className={'du-call du-call--' + hint.tone} aria-live="polite">
@@ -698,6 +699,7 @@ export default function Duel() {
           </aside>
         </div>
 
+        {shopOverlay}
         <footer className="du-footer">
           <span>테소로의 VIP룸 · 밀짚모자 해적단 4인</span>
           <span className="du-footer__stat">{statLine(m)}</span>
