@@ -543,9 +543,12 @@
 .du-shop__note { margin: 0; font-size: 9.5px; color: #b0988c; }
 
 /* PC 와이드 */
-@container (min-width: 900px) {
+@media (min-width: 900px) {
   .duel { padding: 16px 20px; }
   .duel__shell { width: min(1500px, 100%); gap: 10px; }
+}
+@container (min-width: 900px) {
+  .duel__shell { gap: 10px; }
   .du-body {
     grid-template-columns: 288px minmax(0, 1fr) 288px;
     grid-template-areas: 'player main enemy';
@@ -564,8 +567,10 @@
   .du-offers { gap: 12px; }
   .du-offer { min-height: 176px; }
 }
-@container (min-width: 1500px) {
+@media (min-width: 1500px) {
   .duel__shell { width: min(1680px, 100%); }
+}
+@container (min-width: 1500px) {
   .du-body { grid-template-columns: 320px minmax(0, 1fr) 320px; }
   .du-stage { min-height: 520px; }
 }
