@@ -139,6 +139,7 @@
 | PC 그란 테소로 상점 3택 | `docs/images/rework-pc-shop.png` |
 | PC 황금도끼 러시 | `docs/images/rework-pc-rush.png` |
 | PC 맨몸 피격 황홀 연출 | `docs/images/rework-pc-ecstasy.png` |
+| 황홀 피격 클로즈업(하트눈·홍조·기모찌 +48) | `docs/images/rework-pc-ecstasy-detail.png` |
 | 16프레임 검증: 다이스 hit | `docs/images/rework-frames-dice-hit.png` |
 | 16프레임 검증: 다이스 taunt | `docs/images/rework-frames-dice-taunt.png` |
 | 16프레임 검증: 프랑키/상디/조로/루피 attack | `docs/images/rework-frames-{franky,sanji,zoro,luffy}-attack.png` |
