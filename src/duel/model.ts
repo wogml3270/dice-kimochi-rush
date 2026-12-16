@@ -1095,7 +1095,8 @@ export class DuelModel {
     if (this.bossHp <= 0) return;
     this.staggerUntil = Math.max(this.staggerUntil, this.time + dur);
     this.activeAttack = null;
-    this.idleTimer = dur + 0.35;
+    // 그로기 동안에는 idleTimer가 줄지 않으므로, 그로기 종료 뒤 짧은 간격만 둔다.
+    this.idleTimer = 0.35;
     this.addPopup(this.boss.x, this.boss.y - 88, '빈틈!', 'gold', 23, 0.95);
     this.addBurst('guard', this.boss.x, this.boss.y - 32, 'blue', 0, 62);
   }
