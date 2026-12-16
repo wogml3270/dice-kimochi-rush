@@ -4,19 +4,19 @@
   --du-red: #ff5468;
   --du-teal: #6ff0e0;
   --du-text: #fff0dc;
-  --du-line: #624650;
-  --du-board: min(520px, max(250px, calc(100dvh - 300px)));
+  --du-board: min(540px, max(250px, calc(100dvh - 330px)));
   position: fixed;
   inset: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(9px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   color: var(--du-text);
   background: radial-gradient(ellipse at 50% 16%, #2e1e36 0, #15101b 55%, #0b0911 92%);
   -webkit-tap-highlight-color: transparent;
 }
 .duel--touch {
-  --du-board: min(520px, max(220px, calc(100dvh - 398px)));
+  --du-board: min(540px, max(220px, calc(100dvh - 430px)));
 }
 .duel__shell {
   width: min(100%, var(--du-board));
@@ -61,7 +61,7 @@
 }
 .du-head__tools button:disabled { opacity: 0.47; cursor: default; }
 
-/* Boss + player meters */
+/* 적 상태 */
 .du-boss {
   --accent: #f2c261;
   display: grid;
@@ -80,281 +80,237 @@
   background: var(--accent);
   border-radius: 3px;
   padding: 1px 4px;
-  flex: 0 0 auto;
 }
-.du-boss__name b { font-size: 15px; letter-spacing: -0.03em; white-space: nowrap; }
-.du-boss__name em {
-  font-style: normal;
-  font-size: 10px;
-  color: #c9b0b6;
-  flex: 1;
+.du-boss__name b { font-size: 15px; }
+.du-boss__name em { color: #cbb2a2; font-size: 11px; font-style: normal; }
+.du-boss__hp { margin-left: auto; font-weight: 900; color: var(--accent); }
+.du-boss__hp small { opacity: 0.6; font-size: 10px; }
+.du-boss__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.du-next {
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffd9b8;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.du-boss__hp { font-size: 14px; font-weight: 900; color: var(--accent); }
-.du-boss__hp small { font-size: 9px; color: #c6aeb4; font-weight: 600; }
-.du-boss__pips { display: flex; gap: 4px; }
-.du-boss__pips i { flex: 1; height: 3px; border-radius: 2px; background: #3d2b3c; }
-.du-boss__pips i.is-done { background: var(--accent); }
-.du-boss__pips i.is-now { background: #fff0dc; animation: du-pulse 0.9s ease-in-out infinite alternate; }
+.du-next::before { content: '▶ '; color: var(--accent); }
+.du-next.is-rush { color: var(--du-gold); }
+.du-boss__pips { display: flex; gap: 3px; }
+.du-boss__pips i { width: 14px; height: 4px; border-radius: 2px; background: #4a3540; }
+.du-boss__pips i.is-done { background: #7a5a34; }
+.du-boss__pips i.is-now { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
-.du-meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.du-bar { min-width: 0; background: #211822; border: 1px solid #684952; border-radius: 5px; padding: 4px 7px 5px; }
-.du-bar__cap { display: flex; justify-content: space-between; gap: 3px; align-items: baseline; font-size: 10px; white-space: nowrap; }
-.du-bar__cap b { font-size: 13px; }
-.du-bar__cap small { color: #c9adb0; font-weight: 600; font-size: 8px; }
-.du-bar__track { position: relative; height: 9px; margin-top: 3px; background: #3b283a; border-radius: 4px; overflow: hidden; }
-.du-bar__track i { display: block; height: 100%; border-radius: 4px; transition: width 0.1s linear; }
-.du-bar--boss { border: 0; background: none; padding: 0; }
-.du-bar--boss .du-bar__track { height: 10px; margin-top: 0; background: #33243a; }
-.du-bar--boss .du-bar__track i { background: linear-gradient(90deg, var(--accent), #ffffffcc); }
-.du-bar--hp .du-bar__track i { background: linear-gradient(90deg, #ff5d6b, #ffb29a); }
-.du-bar--charge .du-bar__track i { background: linear-gradient(90deg, #e3a343, #ffe7a3); }
-.du-bar--charge.is-max { border-color: #f2c261; box-shadow: 0 0 0 1px #f2c26155, 0 0 14px #f2c26155; }
-.du-bar--charge.is-max .du-bar__track i { background: linear-gradient(90deg, #ffd264, #fff7d8); }
+/* 게이지 */
+.du-bar { display: grid; gap: 3px; }
+.du-bar__cap { display: flex; justify-content: space-between; font-size: 10px; font-weight: 800; color: #dcbfa6; }
+.du-bar__cap b { color: #fff3e2; }
+.du-bar__cap small { opacity: 0.55; font-size: 9px; }
+.du-bar__track {
+  position: relative;
+  height: 11px;
+  border-radius: 6px;
+  background: #1b1119;
+  border: 1px solid #4f3542;
+  overflow: hidden;
+}
+.du-bar__track i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  transition: width 90ms linear;
+}
+.du-bar__track em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 900;
+  color: #ffd4d4;
+  letter-spacing: 0.1em;
+}
+.du-bar--hp .du-bar__track i { background: linear-gradient(90deg, #ff7b5c, #ff5468); }
+.du-bar--hp.is-low .du-bar__track { box-shadow: 0 0 8px #ff5468aa; }
+.du-bar--guard .du-bar__track i { background: linear-gradient(90deg, #3fd6de, #6ff0e0); }
+.du-bar--kimochi .du-bar__track i { background: linear-gradient(90deg, #d9a23e, #ffe08a); }
+.du-bar--kimochi.is-max .du-bar__track { box-shadow: 0 0 12px #f2c261cc; }
+.du-bar--kimochi.is-max .du-bar__track i { background: linear-gradient(90deg, #ffd76a, #fff6cf); }
+.du-meters { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 7px; }
+.du-bar--boss .du-bar__track { height: 9px; }
+.du-bar--boss .du-bar__track i { background: linear-gradient(90deg, #8a3b52, var(--accent)); }
 
-/* Stage */
+/* 무대 */
 .du-stage {
   position: relative;
-  background: #120d18;
-  border: 1px solid #8b634f;
+  aspect-ratio: 1 / 1;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 8px 26px #0008, inset 0 0 0 1px #ffffff10;
+  border: 1px solid #6a4b56;
+  background: #0b0911;
+  touch-action: none;
 }
-.du-stage canvas { display: block; width: 100%; aspect-ratio: 1 / 1; height: auto; }
+.du-stage canvas { display: block; width: 100%; height: 100%; }
 
-.du-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; background: #0d0814b8; backdrop-filter: blur(1.5px); }
-.du-card {
-  width: min(100%, 330px);
-  max-height: 100%;
-  overflow: auto;
-  text-align: center;
-  padding: clamp(10px, 3.6vw, 20px);
-  background: #221824f8;
-  border: 1px solid #aa7c59;
-  border-radius: 8px;
-  box-shadow: 0 10px 36px #0007, inset 0 0 0 3px #4f3443;
-}
-.du-card h2 { color: var(--du-text); font-size: clamp(21px, 4.6vw, 30px); line-height: 1.05; margin: 6px 0; letter-spacing: -0.05em; }
-.du-card h2 small { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0; color: #e2b98f; margin-top: 3px; }
-.du-card p:not(.du-kicker) { font-size: 12.5px; line-height: 1.55; color: #efd9c7; margin: 0 0 10px; word-break: keep-all; }
-.du-card p.du-card__stat { font-size: 11px; color: #d3b7ad; }
-.du-card__lead b { font-weight: 900; }
-.du-card .t-blue { color: #8cebf2; }
-.du-card .t-red { color: #ff8a96; }
-.du-roster { list-style: none; margin: 0 0 11px; padding: 0; display: grid; gap: 4px; text-align: left; }
-.du-roster li { display: flex; align-items: baseline; gap: 6px; font-size: 11px; padding: 4px 7px; border: 1px solid #4a3646; border-radius: 4px; background: #1b1422; color: #cdb6bd; }
-.du-roster li span { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: #3d2c40; font-size: 9px; font-weight: 900; color: #fff0dc; flex: 0 0 auto; }
-.du-roster li b { color: #fff0dc; font-size: 12px; }
-.du-roster li em { font-style: normal; font-size: 10px; }
-.du-roster li.is-now { border-color: #f2c261; background: #33281c; color: #ffe0b0; }
-.du-roster li.is-now span { background: #f2c261; color: #2d1e24; }
-.du-primary {
-  display: block;
-  width: 100%;
-  min-height: 40px;
-  background: #efbc75;
-  font: inherit;
-  font-weight: 900;
-  color: #2d1e24;
-  border: 1px solid #ffdd9d;
+/* 문구 */
+.du-call {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
   border-radius: 5px;
+  border: 1px solid #4f3542;
+  background: #1d1420;
+  color: #e9cfb8;
+}
+.du-call__dot { width: 6px; height: 6px; border-radius: 50%; background: #8a6a78; flex-shrink: 0; }
+.du-call--blue { border-color: #2c6d75; color: #b8f4f8; }
+.du-call--blue .du-call__dot { background: var(--du-blue); box-shadow: 0 0 8px var(--du-blue); }
+.du-call--red { border-color: #7b3040; color: #ffc7cd; }
+.du-call--red .du-call__dot { background: var(--du-red); box-shadow: 0 0 8px var(--du-red); }
+.du-call--gold { border-color: #8a6a2f; color: #ffe9b6; background: #241a10; }
+.du-call--gold .du-call__dot { background: var(--du-gold); box-shadow: 0 0 10px var(--du-gold); }
+
+/* 조작 */
+.du-controls { display: grid; grid-template-columns: 1fr 1.15fr; gap: 8px; }
+.du-btn {
+  font: inherit;
+  display: grid;
+  place-items: center;
+  gap: 1px;
+  min-height: 62px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid #6b4b52;
+  background: linear-gradient(180deg, #2b1e2b, #1c1420);
+  color: #ffeede;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  touch-action: none;
+  user-select: none;
   cursor: pointer;
 }
-.du-primary:active { filter: brightness(1.12); }
+.du-btn small { font-size: 9.5px; font-weight: 700; color: #cdb3a4; letter-spacing: 0; }
+.du-btn:disabled { opacity: 0.45; cursor: default; }
+.du-btn--guard { border-color: #2f7d86; background: linear-gradient(180deg, #14313a, #0f2029); }
+.du-btn--guard small { color: #9fd7de; }
+.du-btn--guard.is-on { box-shadow: inset 0 0 26px #3fd6de88, 0 0 12px #3fd6de55; border-color: #6ff0e0; }
+.du-btn--guard.is-broken { border-color: #8c3040; background: linear-gradient(180deg, #3a1620, #200f16); opacity: 1; }
+.du-btn--guard.is-dim { opacity: 0.5; }
+.du-btn--rush { border-color: #7a5a2a; background: linear-gradient(180deg, #3a2a12, #241a0e); }
+.du-btn--rush small { color: #e0c48e; }
+.du-btn--rush.is-ready {
+  border-color: #ffd76a;
+  box-shadow: 0 0 16px #f2c26188, inset 0 0 22px #f2c26144;
+  animation: du-pulse 0.9s ease-in-out infinite;
+}
+.du-btn--rush.is-on {
+  border-color: #fff3c0;
+  background: linear-gradient(180deg, #6a4a12, #3a2608);
+  box-shadow: 0 0 22px #ffd76aaa;
+  animation: none;
+}
+@keyframes du-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
 
-/* Legend chips */
-.du-legend { display: flex; gap: 5px; flex-wrap: wrap; }
+/* 범례 */
+.du-legend { display: flex; flex-wrap: wrap; gap: 4px; }
 .du-chip {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   padding: 3px 6px;
   border-radius: 4px;
   border: 1px solid;
   white-space: nowrap;
-  line-height: 1.2;
 }
-.du-chip--blue { color: #c6f8fc; background: #10353d; border-color: #3aa9b5; }
-.du-chip--red { color: #ffd0d6; background: #3c1620; border-color: #b5424e; }
+.du-chip--gold { color: #ffe6a8; border-color: #8a6a2f; background: #2a1f10; }
+.du-chip--blue { color: #b6f0f6; border-color: #2f6f79; background: #10262b; }
+.du-chip--red { color: #ffc7cd; border-color: #7b3040; background: #2a1219; }
 
-/* Context call line */
-.du-call {
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 8px;
-  border: 1px solid #6a4d58;
-  border-radius: 5px;
-  background: #251a27;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1.3;
-}
-.du-call__dot { width: 9px; height: 9px; border-radius: 50%; background: #a48a92; flex: 0 0 auto; }
-.du-call--blue { background: #123039; border-color: #3fa6b3; color: #c8f7fb; }
-.du-call--blue .du-call__dot { background: var(--du-blue); box-shadow: 0 0 8px var(--du-blue); }
-.du-call--red { background: #3f1721; border-color: #c24a58; color: #ffd4d9; }
-.du-call--red .du-call__dot { background: var(--du-red); box-shadow: 0 0 8px var(--du-red); }
-.du-call--gold { background: #3a2d16; border-color: #c9994a; color: #ffe9bd; }
-.du-call--gold .du-call__dot { background: var(--du-gold); box-shadow: 0 0 8px var(--du-gold); }
+.du-footer { display: flex; justify-content: space-between; font-size: 9.5px; color: #9c8189; }
+.du-footer a { color: #c8a98f; }
 
-/* Controls — desktop */
-.du-controls {
-  min-height: 30px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  color: #e5cabe;
-  text-align: center;
-  font-size: 11px;
-}
-.du-keys kbd { font-size: 10px; color: #f7cd94; border: 1px solid #74524e; border-radius: 3px; padding: 1px 4px; background: #241a27; }
-.du-keys i { margin: 0 3px; border-left: 1px solid #644852; }
-
-/* Controls — touch */
-.du-stick,
-.du-btn { touch-action: none; user-select: none; -webkit-user-select: none; }
-.duel--touch .du-controls {
-  min-height: 106px;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 0 4px;
-}
-.du-stick {
-  position: relative;
-  width: 98px;
-  height: 98px;
-  border-radius: 50%;
-  flex: 0 0 auto;
-  border: 1px solid #996c65;
-  background: radial-gradient(circle at 50% 40%, #4d3645, #241825 72%);
-  box-shadow: inset 0 0 18px #0009, 0 4px 12px #0007;
+/* 오버레이 */
+.du-cover {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
+  padding: 10px;
+  background: radial-gradient(ellipse at 50% 40%, #180f1cd9, #07050ad9);
+  backdrop-filter: blur(2px);
 }
-.du-stick.is-active { border-color: #c59a8a; }
-.du-stick__knob {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, #c09b8a, #77505e 70%);
-  border: 1px solid #d3ab92;
-  box-shadow: 0 3px 8px #0008;
-  pointer-events: none;
-  will-change: transform;
+.du-card {
+  width: 100%;
+  max-width: 400px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #7a5636;
+  background: linear-gradient(180deg, #2a1d24f2, #150f18f7);
+  box-shadow: 0 12px 40px #000000aa;
+  color: #f6e2cc;
+  max-height: 100%;
+  overflow: auto;
 }
-.du-stick span { position: absolute; bottom: 7px; font-size: 9px; color: #d8bcae; pointer-events: none; }
-.du-pad { display: grid; grid-template-columns: repeat(2, minmax(68px, 78px)); grid-auto-rows: 49px; gap: 6px; }
-.du-btn {
-  border-radius: 12px;
-  border: 1px solid #8f6a6d;
-  background: #2d202b;
-  color: #ffe9d2;
+.du-card h2 { margin: 0; font-size: clamp(20px, 5.4vw, 27px); letter-spacing: -0.04em; }
+.du-card h2 small { font-size: 11px; font-weight: 700; color: #d7b696; letter-spacing: 0; }
+.du-card p { margin: 0; font-size: 12px; line-height: 1.5; color: #e3cdbb; }
+.du-card__lead b { color: #ffe1a8; }
+.du-card__stat { font-size: 10.5px !important; color: #bfa597 !important; }
+.t-gold { color: var(--du-gold); }
+.t-blue { color: var(--du-blue); }
+.du-roster { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.du-roster li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #ffffff08;
+}
+.du-roster li span {
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: #4a3540;
+  font-size: 9px;
+  font-weight: 900;
+}
+.du-roster li b { color: #ffe7c6; }
+.du-roster li em { font-style: normal; color: #b9a08f; font-size: 10px; }
+.du-roster li.is-now { background: #f2c2611f; outline: 1px solid #f2c26166; }
+.du-roster li.is-now span { background: var(--du-gold); color: #201409; }
+.du-primary {
   font: inherit;
+  margin-top: 2px;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid #ffd76a;
+  background: linear-gradient(180deg, #f2c261, #c98f2c);
+  color: #241505;
   font-size: 15px;
   font-weight: 950;
-  line-height: 1.05;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  box-shadow: 0 3px 0 #120c15, 0 4px 10px #0007;
-  padding: 0;
 }
-.du-btn small { font-size: 9px; font-weight: 700; opacity: 0.85; }
-.du-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #120c15; filter: brightness(1.2); }
-.du-btn:disabled { opacity: 0.42; filter: grayscale(0.4); }
-.du-btn--guard { border-color: #3f9aa8; color: #c8f7fb; background: #15323b; }
-.du-btn--guard.is-on { background: #2aa6b8; color: #06222a; box-shadow: 0 0 18px #5fe0e6aa, 0 2px 0 #0b3a44; border-color: #bff7fb; }
-.du-btn--guard.is-broken { border-color: #c24a58; color: #ffd0d6; background: #3f1721; }
-.du-btn--dash { border-color: #6c8dba; color: #d5e6ff; background: #1b2a3f; }
-.du-btn--attack { border-color: #c9956b; color: #fff0dc; background: #3b2622; font-size: 18px; }
-.du-btn--special { border-color: #8a6a3c; color: #e8cfa0; background: #2c2318; font-size: 13px; }
-.du-btn--special.is-ready {
-  background: linear-gradient(180deg, #ffe39a, #e2a441);
-  color: #3a2412;
-  border-color: #fff4c8;
-  box-shadow: 0 0 18px #f2c261aa, 0 3px 0 #6b4a12;
-  animation: du-ready 0.6s ease-in-out infinite alternate;
-}
+.du-primary:active { transform: translateY(1px); }
 
-.du-footer { display: flex; justify-content: space-between; gap: 6px; font-size: 9px; letter-spacing: 0.05em; color: #cca9a9; }
-.du-footer a { color: #dfb399; text-underline-offset: 3px; }
-.duel button:focus-visible,
-.duel a:focus-visible { outline: 2px solid #ffd887; outline-offset: 2px; }
-
-@keyframes du-pulse {
-  from { opacity: 0.68; }
-  to { opacity: 1; }
-}
-@keyframes du-ready {
-  from { filter: brightness(0.94); }
-  to { filter: brightness(1.12); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .du-boss__pips i.is-now,
-  .du-btn--special.is-ready,
-  .du-bar--charge.is-max { animation: none; }
-}
-
-@media (min-width: 700px) and (min-height: 700px) {
-  .duel__shell { margin-top: min(2.4vh, 22px); gap: 9px; }
-  .du-boss { padding: 6px 10px 7px; }
-  .du-boss__name b { font-size: 17px; }
-  .du-call { font-size: 13px; padding: 5px 10px; }
-}
-@media (max-width: 600px) and (orientation: portrait) {
-  .duel--touch { --du-board: min(470px, max(220px, calc(100dvh - 392px))); }
-  .duel__shell { gap: 6px; }
-}
-@media (orientation: landscape) and (max-height: 560px) {
-  .duel { --du-board: min(56vw, max(190px, calc(100dvh - 104px))); padding-top: 5px; }
-  .duel--touch { --du-board: min(56vw, max(190px, calc(100dvh - 104px))); }
-  .duel__shell { gap: 3px; position: relative; }
-  .du-head h1 { font-size: 17px; }
-  .du-head .du-kicker { display: none; }
-  .du-stage-no { font-size: 8px; padding: 1px 3px; }
-  .du-head__tools button { min-height: 26px; font-size: 9px; padding: 0 5px; }
-  .du-boss { padding: 2px 6px 3px; gap: 2px; }
-  .du-boss__pips { display: none; }
-  .du-boss__name b { font-size: 12px; }
-  .du-bar { padding: 1px 5px 2px; }
-  .du-bar__cap { font-size: 8px; }
-  .du-bar__cap b { font-size: 10px; }
-  .du-bar__track { height: 6px; margin-top: 1px; }
-  .du-legend { display: none; }
-  .du-call { min-height: 24px; font-size: 10px; padding: 2px 6px; }
-  .du-controls { min-height: 22px; font-size: 9px; }
-  .du-footer { display: none; }
-  .du-card { padding: 8px 12px; }
-  .du-card h2 { font-size: 18px; }
-  .du-card h2 small { font-size: 10px; }
-  .du-card p:not(.du-kicker) { font-size: 10.5px; margin-bottom: 6px; }
-  .du-roster { display: none; }
-  .du-primary { min-height: 30px; font-size: 12px; }
-  .duel--touch .du-controls {
-    position: absolute;
-    inset: 92px -104px 8px;
-    min-height: 0;
-    pointer-events: none;
-    padding: 0;
-    align-items: center;
-  }
-  .duel--touch .du-controls > * { pointer-events: auto; }
-  .du-stick { width: 78px; height: 78px; }
-  .du-stick__knob { width: 32px; height: 32px; }
-  .du-stick span { display: none; }
-  .du-pad { grid-template-columns: repeat(2, 58px); grid-auto-rows: 38px; gap: 4px; }
-  .du-btn { font-size: 12px; border-radius: 9px; }
-  .du-btn small { display: none; }
-}
-@media (orientation: landscape) and (max-height: 560px) and (max-width: 520px) {
-  .duel--touch .du-controls { position: static; min-height: 62px; padding: 0; }
+@media (max-width: 380px) {
+  .du-meters { grid-template-columns: 1fr 1fr; }
+  .du-bar--kimochi { grid-column: span 2; }
+  .du-controls { gap: 6px; }
+  .du-btn { min-height: 58px; font-size: 16px; }
 }

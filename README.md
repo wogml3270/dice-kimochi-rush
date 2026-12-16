@@ -1,7 +1,7 @@
 # 🎲 DICE: 기모찌 러시 (Dice Kimochi Rush)
 
 
-> **현재 기본 플레이: 3단계 보스 러시 — 해적선 갑판**. 청록(패기) 공격은 받아서 기모찌를 채우고, 빨간(`!`) 공격은 대시로 피한 뒤, 빈틈에 도끼를 쳐서 적 HP를 0으로 만들면 격파한다. [플레이](https://wogml3270.github.io/dice-kimochi-rush/) · [개편 기록](docs/boss-rush-review.md)
+> **현재 기본 플레이: 밀짚모자 해적단 정면 처맞기 4단계** — 프랑키 → 상디 → 조로 → 루피. 이동·회피·평타 없이, 공격이 닿는 순간 패기를 눌러 저스트 패기로 받아내고(기모찌 충전), **기모찌 100%에서만** 황금도끼 러시로 연타해 격파한다. [플레이](https://wogml3270.github.io/dice-kimochi-rush/) · [개편 기록](docs/straw-hat-duel-review.md)
 >
 > 아래는 기존 3웨이브 아레나의 기획 기록이다. 이전 빌드의 전투는 [`?classic`](https://wogml3270.github.io/dice-kimochi-rush/?classic)에서 플레이할 수 있다.
 

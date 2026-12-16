@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import { DuelModel, RULES, STAGES } from '../src/duel/model';
+import { drawDuel, type Art } from '../src/duel/render';
+
+/** 캔버스 2D 컨텍스트 목 — 그리기 호출이 예외 없이 끝나는지 확인한다. */
+function mockCtx(): { ctx: CanvasRenderingContext2D; calls: string[] } {
+  const calls: string[] = [];
+  const gradient = { addColorStop: () => {} };
+  const state: Record<string, unknown> = {
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    font: '',
+    textAlign: 'start',
+    textBaseline: 'alphabetic',
+    imageSmoothingEnabled: true,
+  };
+  const methods = [
+    'save',
+    'restore',
+    'translate',
+    'rotate',
+    'scale',
+    'setTransform',
+    'beginPath',
+    'closePath',
+    'moveTo',
+    'lineTo',
+    'arc',
+    'ellipse',
+    'arcTo',
+    'rect',
+    'fill',
+    'stroke',
+    'clip',
+    'fillRect',
+    'strokeRect',
+    'setLineDash',
+    'drawImage',
+    'fillText',
+    'strokeText',
+    'quadraticCurveTo',
+    'bezierCurveTo',
+    'clearRect',
+  ];
+  const target: Record<string, unknown> = {
+    ...state,
+    createLinearGradient: () => gradient,
+    createRadialGradient: () => gradient,
+    measureText: () => ({ width: 12 }),
+  };
+  for (const name of methods) {
+    target[name] = (...args: unknown[]) => {
+      calls.push(name + ':' + args.length);
+    };
+  }
+  const ctx = new Proxy(target, {
+    get(t, prop) {
+      if (prop in t) return t[prop as string];
+      return undefined;
+    },
+    set(t, prop, value) {
+      t[prop as string] = value;
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+  return { ctx, calls };
+}
+
+function art(): Art {
+  const img = { complete: true, naturalWidth: 300, naturalHeight: 500 } as unknown as HTMLImageElement;
+  return {
+    'dice-idle': img,
+    'dice-hit': img,
+    'dice-parry': img,
+    'dice-fever': img,
+    'dice-ko': img,
+    'enemy-franky': img,
+    'enemy-franky-charge': img,
+    'enemy-sanji': img,
+    'enemy-sanji-kick': img,
+    'enemy-zoro': img,
+    'enemy-zoro-charge': img,
+    'enemy-luffy': img,
+    'enemy-luffy-punch': img,
+  };
+}
+
+function model(stage: number) {
+  const m = new DuelModel();
+  if (stage === 0) m.start();
+  else m.startAt(stage);
+  return m;
+}
+
+describe('무대 렌더링', () => {
+  it('모든 스테이지의 대기 화면을 예외 없이 그린다', () => {
+    for (let i = 0; i < STAGES.length; i++) {
+      const { ctx, calls } = mockCtx();
+      const m = model(i);
+      expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
+      expect(calls).toContain('drawImage:5');
+    }
+  });
+
+  it('패기·저스트·피격·러시·KO 화면을 모두 그린다', () => {
+    const { ctx } = mockCtx();
+    const m = model(0);
+
+    // 예고 중
+    m.nextAttackAt = m.time;
+    for (let i = 0; i < 30; i++) m.step(1 / 240);
+    expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
+
+    // 가드
+    m.pressGuard();
+    expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
+
+    // 저스트 패기 연출
+    m.kimochi = RULES.maxKimochi;
+    expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
+
+    // 러시 연타
+    m.startRush();
+    m.mash();
+    expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
+
+    // 피격 연출
+    const hurt = model(3);
+    hurt.enemyHp = 3;
+    hurt.kimochi = RULES.maxKimochi;
+    hurt.startRush();
+    hurt.mash();
+    expect(() => drawDuel(ctx, hurt, art(), 960, true)).not.toThrow();
+    expect(['stageClear', 'win']).toContain(hurt.phase);
+  });
+
+  it('모션 감소 옵션에서도 그린다', () => {
+    const { ctx } = mockCtx();
+    const m = model(1);
+    m.guardMeter = 0;
+    m.pressGuard();
+    expect(() => drawDuel(ctx, m, art(), 480, true)).not.toThrow();
+  });
+});
