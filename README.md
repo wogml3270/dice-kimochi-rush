@@ -5,7 +5,7 @@
 > 도발로 강공격을 끌어내 2배로 받고, 스테이지마다 열리는 **그란 테소로 상점**에서
 > **테소로님의 황금갑옷**을 사 입는다. 기모찌 100%에서는 황금도끼 러시.
 >
-> [▶ 플레이](https://wogml3270.github.io/dice-kimochi-rush/) · [기획서](docs/kimochi-dice-gdd.md) · [개편 기록](docs/straw-hat-duel-review.md)
+> [▶ 플레이](https://wogml3270.github.io/dice-kimochi-rush/) · [기획서](docs/kimochi-dice-gdd.md) · [개편·검증 기록](docs/kimochi-dice-rework.md)
 >
 > - 전 캐릭터·전 동작 **16프레임(4×4) 스프라이트 시트** (다이스 기본/황금갑옷 + 프랑키·상디·조로·루피, 총 24시트 384프레임)
 > - 적은 전원 **왼쪽(다이스 방향)** 을 바라보고, 공격 모션은 예비동작→타격→회수로 이어진다
