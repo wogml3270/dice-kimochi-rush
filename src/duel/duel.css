@@ -605,3 +605,6 @@
 }
 .duel--phone .duel__shell { width: 100%; }
 .duel--phone .du-stage { aspect-ratio: 4 / 3; min-height: 0; }
+
+.duel--frames { padding: 0; overflow: hidden; }
+.duel--frames .du-frames { display: block; width: 100vw; height: 100vh; }

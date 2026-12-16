@@ -59,6 +59,7 @@ export default function Duel() {
   const [, frame] = useState(0);
   const [muted, mute] = useState(false);
   const [phone] = useState(() => new URLSearchParams(location.search).has('phone'));
+  const [framesMode] = useState(() => new URLSearchParams(location.search).has('frames'));
   const [touch] = useState(
     () =>
       new URLSearchParams(location.search).has('phone') ||
@@ -460,6 +461,14 @@ export default function Duel() {
         </div>
       </div>
     ) : null;
+
+  if (framesMode) {
+    return (
+      <main className="duel duel--frames">
+        <canvas ref={canvas} className="du-frames" aria-label="스프라이트 시트 프레임 검증" />
+      </main>
+    );
+  }
 
   return (
     <main className={'duel' + (touch ? ' duel--touch' : '') + (phone ? ' duel--phone' : '')}>
