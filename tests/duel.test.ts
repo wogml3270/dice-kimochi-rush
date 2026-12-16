@@ -54,8 +54,9 @@ describe('telegraph colors and guard rules', () => {
     expect(m.stats.guarded).toBe(1);
     expect(sounds).toContain('guard');
     expect(m.activeAttack).toBe(null);
-    // stagger cancels the dash; the boss is left open for a counterattack
+    // stagger cancels the dash and knocks the boss back off the player
     expect(m.stats.hurt).toBe(0);
+    expect(Math.hypot(m.boss.x - m.player.x, m.boss.y - m.player.y)).toBeGreaterThan(90);
   });
 
   it('blue dash without guard deals full damage and grants no charge', () => {

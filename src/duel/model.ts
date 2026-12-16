@@ -916,6 +916,10 @@ export class DuelModel {
           });
           if (this.phase !== 'fight') return;
           if (res === 'guarded') {
+            // 패기로 받아낸 충격으로 보스를 뒤로 밀어내 빈틈을 벌어준다.
+            const back = 58;
+            b.x = clamp(b.x - Math.cos(a.dir) * back, ARENA.left + 26, ARENA.right - 26);
+            b.y = clamp(b.y - Math.sin(a.dir) * back, ARENA.top + 32, ARENA.bottom - 18);
             this.staggerBoss(RULES.guardStagger);
             return;
           }
