@@ -688,20 +688,20 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   if (rushing) {
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const g = c.createRadialGradient(p.x, p.y - 70, 10, p.x, p.y - 70, 130);
-    g.addColorStop(0, rgba('gold', 0.3));
-    g.addColorStop(0.55, rgba('gold', 0.12));
+    const g = c.createRadialGradient(p.x, p.y - 70, 10, p.x, p.y - 70, 112);
+    g.addColorStop(0, rgba('gold', 0.16));
+    g.addColorStop(0.55, rgba('gold', 0.07));
     g.addColorStop(1, rgba('gold', 0));
     c.fillStyle = g;
     c.beginPath();
-    c.arc(p.x, p.y - 70, 130, 0, Math.PI * 2);
+    c.arc(p.x, p.y - 70, 112, 0, Math.PI * 2);
     c.fill();
     c.restore();
     for (let i = 1; i <= 2; i++) {
-      sprite(c, art, 'dice-fever', p.x - i * 10, p.y + i * 2, DICE_H, {
-        alpha: 0.2 / i,
-        rot: -0.06 * i + (swinging ? 0.1 : 0),
-        sx: 1.04,
+      sprite(c, art, 'dice-fever', p.x - i * 7, p.y + i * 2, DICE_H, {
+        alpha: 0.1 / i,
+        rot: -0.04 * i,
+        sx: 1.02,
       });
     }
   }
@@ -780,21 +780,21 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     const sw = clamp((0.14 - swingAge) / 0.14, 0, 1);
     const a0 = -2.0 + m.swings * 1.7;
     const ang = mix(a0, a0 + 2.2, 1 - sw);
-    drawAxeAt(c, p.x + 30, p.y - 96, ang, true, 1.5);
-    if (sw > 0) {
+    drawAxeAt(c, p.x + 26, p.y - 96, ang, true, 1.15);
+    if (swinging && sw > 0) {
       c.save();
       c.translate(p.x + 34, p.y - 96);
       c.rotate(ang);
       c.globalCompositeOperation = 'lighter';
       c.lineCap = 'round';
       c.beginPath();
-      c.arc(0, 0, 86, -0.9, 0.5);
-      c.strokeStyle = rgba('gold', 0.85 * sw);
-      c.lineWidth = 16 * sw + 2;
+      c.arc(0, 0, 74, -0.9, 0.5);
+      c.strokeStyle = rgba('gold', 0.7 * sw);
+      c.lineWidth = 11 * sw + 2;
       c.stroke();
       c.beginPath();
-      c.arc(0, 0, 74, -0.9, 0.5);
-      c.strokeStyle = rgba('white', 0.8 * sw);
+      c.arc(0, 0, 64, -0.9, 0.5);
+      c.strokeStyle = rgba('white', 0.6 * sw);
       c.lineWidth = 4;
       c.stroke();
       c.restore();
@@ -1245,7 +1245,7 @@ function drawBursts(c: Ctx, m: DuelModel) {
         const k = age / 0.8;
         const a = 1 - k;
         for (let i = 0; i < 3; i++) {
-          ring(c, b.x, b.y, 20 + k * (b.radius + i * 26), rgba(i === 1 ? 'white' : 'gold', a * 0.8), 5 * a + 1);
+          ring(c, b.x, b.y, 20 + k * (b.radius + i * 26), rgba(i === 1 ? 'white' : 'gold', a * 0.55), 4 * a + 1);
         }
         for (let i = 0; i < 14; i++) {
           const ang = i * 0.448 + b.seed;

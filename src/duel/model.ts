@@ -654,7 +654,7 @@ export class DuelModel {
     this.flashTone = 'gold';
     this.shake = 10;
     this.addPopup(SPOT.dice.x + 30, SPOT.dice.y - 190, '황금도끼 러시!!', 'gold', 26, 1.2);
-    this.addBurst('gold', SPOT.dice.x, SPOT.dice.y - 96, 'gold', 0, 96);
+    this.addBurst('gold', SPOT.dice.x, SPOT.dice.y - 96, 'gold', 0, 70);
     this.sound('rushStart');
     return true;
   }
