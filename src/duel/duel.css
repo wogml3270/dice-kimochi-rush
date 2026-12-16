@@ -617,6 +617,8 @@
   box-shadow: 0 18px 60px #000a;
 }
 .duel--phone .duel__shell { width: 100%; }
+.duel--phone .du-cover,
+.duel--phone .du-shopcover { position: absolute; }
 .duel--phone .du-stage { aspect-ratio: 4 / 3; min-height: 0; }
 
 .duel--frames { padding: 0; overflow: hidden; }
