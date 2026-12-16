@@ -992,141 +992,38 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   }
 }
 
-/** 적의 공격 동작 — 스프라이트 위에 팔·발·칼·주먹을 그린다 */
+/**
+ * 적의 공격 동작 — 16프레임 시트가 예비동작→타격→회수를 직접 연기하므로,
+ * 여기서는 화면을 덮는 '기어 거대 주먹'만 캔버스로 덧그린다.
+ */
 function drawStrike(c: Ctx, m: DuelModel) {
   const a = m.activeAttack;
-  if (!a) return;
+  if (!a || a.def.kind !== 'giant') return;
   const e = SPOT.enemy;
 
   a.def.hits.forEach((hit, i) => {
     const p = strikeWindow(a.elapsed, hit.at);
     if (p === null) return;
     const near = clamp(1 - Math.abs(a.elapsed - hit.at) / 0.18, 0, 1);
-    const heavy = hit.weight === 'heavy';
-
-    if (a.def.kind === 'punch') {
-      const shoulder = { x: e.x - 24, y: e.y - (heavy ? 132 : 118) };
-      const fist = { x: mix(shoulder.x, CHEST.x + 6, p), y: mix(shoulder.y, CHEST.y + 2, p) };
-      // 팔
-      c.save();
-      c.lineCap = 'round';
-      line(c, shoulder.x, shoulder.y, fist.x, fist.y, COL.ink, heavy ? 32 : 26);
-      line(c, shoulder.x, shoulder.y, fist.x, fist.y, m.stage.id === 'luffy' ? '#e8a878' : '#7fb6cf', heavy ? 24 : 18);
-      line(c, shoulder.x, shoulder.y - 3, fist.x, fist.y - 3, '#ffffff55', 4);
-      // 주먹
-      ellipse(c, fist.x, fist.y, heavy ? 30 : 24, heavy ? 27 : 21, COL.ink);
-      ellipse(c, fist.x, fist.y, heavy ? 25 : 19, heavy ? 22 : 17, m.stage.id === 'luffy' ? '#f0bd8e' : '#9fd0e4');
-      for (let k = 0; k < 4; k++) {
-        ellipse(c, fist.x - 8 + k * 6, fist.y - 10, 4.5, 4.5, rgba('white', 0.5));
-      }
-      if (p > 0.6) {
-        c.globalCompositeOperation = 'lighter';
-        ring(c, CHEST.x + 8, CHEST.y + 2, 34 + near * 22, rgba('white', 0.35 * near), 3);
-        c.globalCompositeOperation = 'source-over';
-      }
-      c.restore();
+    const start = { x: SIZE + 90, y: CHEST.y - 60 };
+    const fist = { x: mix(start.x, CHEST.x + 10, p), y: mix(start.y, CHEST.y, p) };
+    c.save();
+    c.globalCompositeOperation = 'source-over';
+    for (let k = 0; k < 5; k++) {
+      line(c, fist.x + 110, fist.y - 60 + k * 30, fist.x + 230, fist.y - 70 + k * 34, rgba('white', 0.12), 4);
     }
-
-    if (a.def.kind === 'kick') {
-      const hip = { x: e.x - 18, y: e.y - 96 };
-      const foot = { x: mix(hip.x, CHEST.x + 26, p), y: mix(hip.y, CHEST.y + 40, p) };
-      const knee = { x: mix(hip.x, foot.x, 0.55), y: mix(hip.y, foot.y, 0.55) - 14 };
-      c.save();
-      c.lineCap = 'round';
-      poly(c, [[hip.x, hip.y], [knee.x, knee.y], [foot.x, foot.y]], COL.ink, 26);
-      poly(c, [[hip.x, hip.y], [knee.x, knee.y], [foot.x, foot.y]], '#1e2233', 18);
-      poly(c, [[hip.x, hip.y - 3], [knee.x, knee.y - 3], [foot.x, foot.y - 3]], '#3d4560', 5);
-      // 구두
-      c.save();
-      c.translate(foot.x, foot.y);
-      c.rotate(0.5 * p);
-      path(c, [[-6, -10], [26, -8], [30, 6], [-4, 8]], '#0d0d14', '#000', 2);
-      c.restore();
-      if (heavy) {
-        c.globalCompositeOperation = 'lighter';
-        const g = c.createRadialGradient(foot.x, foot.y, 2, foot.x, foot.y, 40);
-        g.addColorStop(0, rgba('gold', 0.5 * near));
-        g.addColorStop(1, rgba('gold', 0));
-        c.fillStyle = g;
-        c.beginPath();
-        c.arc(foot.x, foot.y, 40, 0, Math.PI * 2);
-        c.fill();
-      }
-      if (near > 0.5) ring(c, CHEST.x + 16, CHEST.y + 24, 30 + near * 20, rgba('white', 0.3 * near), 3);
-      c.restore();
+    ellipse(c, fist.x, fist.y, 92, 78, COL.ink);
+    ellipse(c, fist.x, fist.y, 84, 70, '#e8a878');
+    for (let k = 0; k < 4; k++) {
+      ellipse(c, fist.x - 46 + k * 30, fist.y - 34, 18, 15, '#f5c79b');
+      ellipse(c, fist.x - 46 + k * 30, fist.y - 34, 12, 9, '#ffdcb8');
     }
-
-    if (a.def.kind === 'slash') {
-      const angs = [-0.5, 0.1, 0.62];
-      const ang = angs[i % 3];
-      c.save();
-      c.translate(CHEST.x + 22, CHEST.y + 4);
-      c.rotate(ang);
+    ellipse(c, fist.x - 24, fist.y + 24, 46, 26, '#d99368');
+    if (near > 0.3) {
       c.globalCompositeOperation = 'lighter';
-      c.lineCap = 'round';
-      const reach = 30 + p * 120;
-      c.beginPath();
-      c.arc(0, 0, reach, -1.15 + p * 0.5, 0.35 + p * 0.5);
-      c.strokeStyle = rgba(heavy ? 'white' : 'teal', 0.9 * near);
-      c.lineWidth = heavy ? 14 : 8;
-      c.stroke();
-      c.beginPath();
-      c.arc(0, 0, reach - 10, -1.15 + p * 0.5, 0.35 + p * 0.5);
-      c.strokeStyle = rgba('gold', 0.6 * near);
-      c.lineWidth = 3;
-      c.stroke();
-      c.restore();
-      // 칼날
-      c.save();
-      const sx0 = e.x - 10;
-      const sy0 = e.y - 120;
-      line(c, sx0, sy0, CHEST.x + 30, CHEST.y + 6, COL.ink, 7);
-      line(c, sx0, sy0, CHEST.x + 30, CHEST.y + 6, '#d9e6ef', 4);
-      c.restore();
+      ring(c, CHEST.x + 6, CHEST.y, 48 + near * 40, rgba('red', 0.4 * near), 5);
     }
-
-    if (a.def.kind === 'gatling') {
-      c.save();
-      c.lineCap = 'round';
-      for (let k = 0; k < 4; k++) {
-        const off = (k - 1.5) * 12;
-        const jitter = Math.sin(m.time * 90 + i * 2 + k) * 6;
-        const fx = mix(e.x - 40, CHEST.x + 4 + off * 0.4, p);
-        const fy = mix(e.y - 118, CHEST.y + off + jitter, p);
-        line(c, e.x - 30, e.y - 118, fx, fy, COL.ink, 15);
-        line(c, e.x - 30, e.y - 118, fx, fy, '#e8a878', 10);
-        ellipse(c, fx, fy, 15, 13, COL.ink);
-        ellipse(c, fx, fy, 12, 10, '#f0bd8e');
-      }
-      if (near > 0.4) {
-        c.globalCompositeOperation = 'lighter';
-        ring(c, CHEST.x + 8, CHEST.y + 4, 30 + near * 26, rgba('white', 0.3 * near), 2.5);
-      }
-      c.restore();
-    }
-
-    if (a.def.kind === 'giant') {
-      const start = { x: SIZE + 90, y: CHEST.y - 60 };
-      const fist = { x: mix(start.x, CHEST.x + 10, p), y: mix(start.y, CHEST.y, p) };
-      c.save();
-      c.globalCompositeOperation = 'source-over';
-      // 속도선
-      for (let k = 0; k < 5; k++) {
-        line(c, fist.x + 110, fist.y - 60 + k * 30, fist.x + 230, fist.y - 70 + k * 34, rgba('white', 0.12), 4);
-      }
-      ellipse(c, fist.x, fist.y, 92, 78, COL.ink);
-      ellipse(c, fist.x, fist.y, 84, 70, '#e8a878');
-      for (let k = 0; k < 4; k++) {
-        ellipse(c, fist.x - 46 + k * 30, fist.y - 34, 18, 15, '#f5c79b');
-        ellipse(c, fist.x - 46 + k * 30, fist.y - 34, 12, 9, '#ffdcb8');
-      }
-      ellipse(c, fist.x - 24, fist.y + 24, 46, 26, '#d99368');
-      if (near > 0.3) {
-        c.globalCompositeOperation = 'lighter';
-        ring(c, CHEST.x + 6, CHEST.y, 48 + near * 40, rgba('red', 0.4 * near), 5);
-      }
-      c.restore();
-    }
+    c.restore();
   });
 }
 
