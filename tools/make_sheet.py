@@ -109,6 +109,77 @@ def drop_edge_fragments(alpha: np.ndarray) -> np.ndarray:
     return out
 
 
+def defringe(rgb: np.ndarray, alpha: np.ndarray, bg: np.ndarray, band_px: int = 2, span: float = 220.0):
+    """Remove the pale anti-alias halo left against a light background.
+
+    The image model anti-aliases the silhouette against the flat background, so
+    edge pixels are a mix of the dark outline and the bg colour.  Flood-fill
+    keying leaves them opaque and they read as a bright fringe on the dark
+    arena.  For pixels within `band_px` of the keyed area, estimate coverage
+    from the distance to the background colour and un-blend the background.
+    """
+    transparent = alpha <= 0.001
+    band = transparent.copy()
+    for _ in range(band_px):
+        b = band.copy()
+        b[1:, :] |= band[:-1, :]
+        b[:-1, :] |= band[1:, :]
+        b[:, 1:] |= band[:, :-1]
+        b[:, :-1] |= band[:, 1:]
+        band = b
+    edge = band & (~transparent) & (alpha > 0.001)
+    if not edge.any():
+        return rgb, alpha
+    out = rgb.copy()
+    C = rgb[edge].astype(np.float32)
+    B = bg.astype(np.float32)
+    d = np.linalg.norm(C - B, axis=1)
+    a = np.clip(d / span, 0.0, 1.0)
+    a = np.where(a < 0.12, 0.0, a)
+    a3 = np.maximum(a, 0.12)[:, None]
+    F = (C - (1.0 - a[:, None]) * B) / a3
+    F = np.clip(F, 0.0, 255.0)
+    F = np.where(a[:, None] < 1.0, F, C)
+    out[edge] = F.astype(np.uint8)
+    al = alpha.copy()
+    al[edge] = a
+    return out, al
+
+
+def find_splits(occ: np.ndarray, parts: int) -> list:
+    """Split positions at the *empty gutters* between frames.
+
+    Image models lay the grid out roughly evenly but not exactly on quarters,
+    so cutting at fixed 1/parts lines clips one frame and leaves a fragment of
+    it inside the neighbouring cell.  Find the widest empty gutter nearest to
+    each expected boundary instead; fall back to the fixed line when the cells
+    actually touch.
+    """
+    n = len(occ)
+    cell = n / parts
+    thr = max(1, int(n * 0.0015))
+    gaps = []
+    s = None
+    for i, v in enumerate(occ):
+        if v <= thr and s is None:
+            s = i
+        elif v > thr and s is not None:
+            gaps.append((s, i - 1))
+            s = None
+    if s is not None:
+        gaps.append((s, n - 1))
+    splits = []
+    for k in range(1, parts):
+        target = k * cell
+        cand = [g for g in gaps if g[0] - cell * 0.3 <= target <= g[1] + cell * 0.3 and g[1] - g[0] >= 2]
+        if cand:
+            g = min(cand, key=lambda g: abs((g[0] + g[1]) / 2 - target))
+            splits.append(int(round((g[0] + g[1]) / 2)))
+        else:
+            splits.append(int(round(target)))
+    return splits
+
+
 def frame_anchor(mask: np.ndarray):
     """bbox + anchor: feet at bbox bottom, x = centre of the lower body."""
     ys, xs = np.nonzero(mask)
@@ -136,25 +207,29 @@ def main() -> int:
     ap.add_argument("--target-h", type=int, default=236)
     ap.add_argument("--feet", type=int, default=250)
     ap.add_argument("--ref", type=float, default=0.0, help="source px height the character maps to target-h")
+    ap.add_argument("--fixed-scale", type=float, default=0.0, help="use this scale instead of fitting each sheet")
     ap.add_argument("--meta", default="")
     args = ap.parse_args()
 
     im = Image.open(args.src).convert("RGB")
     rgb = np.asarray(im)
-    alpha, bg = key_background(rgb)
-    rgba = np.dstack([rgb, (alpha * 255).astype(np.uint8)])
-    full = Image.fromarray(rgba, "RGBA")
-
-    cw, ch = im.width / args.cols, im.height / args.rows
+    full_alpha, full_bg = key_background(rgb)
+    occ = (full_alpha > 0.09)
+    col_splits = find_splits(occ.sum(axis=0), args.cols)
+    row_splits = find_splits(occ.sum(axis=1), args.rows)
+    xs = [0] + col_splits + [im.width]
+    ys = [0] + row_splits + [im.height]
+    bg = full_bg
     cells = []
     for r in range(args.rows):
         for c in range(args.cols):
-            box = (round(c * cw), round(r * ch), round((c + 1) * cw), round((r + 1) * ch))
-            cell = full.crop(box)
-            a = drop_edge_fragments(np.asarray(cell)[:, :, 3].astype(np.float32) / 255.0)
-            cell = cell.copy()
-            ca = np.asarray(cell).copy()
-            ca[:, :, 3] = (a * 255).astype(np.uint8)
+            x0, x1 = xs[c], xs[c + 1]
+            y0, y1 = ys[r], ys[r + 1]
+            crgb = rgb[y0:y1, x0:x1]
+            a_raw, cbg = key_background(crgb)
+            a = drop_edge_fragments(a_raw)
+            frgb, a = defringe(crgb, a, cbg)
+            ca = np.dstack([frgb, (a * 255).astype(np.uint8)])
             cell = Image.fromarray(ca, "RGBA")
             info = frame_anchor(a > 0.09)
             cells.append((cell, info))
@@ -171,7 +246,10 @@ def main() -> int:
     scale = args.target_h / src_h
     # an attack frame can reach wider than a cell: shrink the whole sheet a bit
     # rather than crop the weapon
-    scale = min(scale, (args.cell - 8) / widest, (args.cell - 6) / max(heights[-1], 1))
+    if args.fixed_scale > 0:
+        scale = args.fixed_scale
+    else:
+        scale = min(scale, (args.cell - 8) / widest, (args.cell - 6) / max(heights[-1], 1))
 
     out = Image.new("RGBA", (args.cell * args.cols, args.cell * args.rows), (0, 0, 0, 0))
     report = []
@@ -186,10 +264,14 @@ def main() -> int:
         piece = piece.resize((nw, nh), Image.LANCZOS)
         px = args.cell / 2 - (ax - x0) * scale
         py = args.feet - nh
-        # keep the frame inside its cell; never crop the character
-        px = max(0.0, min(px, args.cell - nw))
-        py = max(0.0, min(py, args.cell - nh))
-        out.alpha_composite(piece, (int(round(c * args.cell + px)), int(round(r * args.cell + py))))
+        # keep the frame inside its cell; never crop the character (effects that
+        # reach past the cell are clipped at the cell border instead of bleeding
+        # into the neighbouring frame)
+        px = max(0.0, min(px, args.cell - nw)) if nw <= args.cell else (args.cell - nw) / 2
+        py = max(0.0, min(py, args.cell - nh)) if nh <= args.cell else 0.0
+        cell_img = Image.new("RGBA", (args.cell, args.cell), (0, 0, 0, 0))
+        cell_img.alpha_composite(piece, (int(round(px)), int(round(py))))
+        out.alpha_composite(cell_img, (c * args.cell, r * args.cell))
         report.append(
             {
                 "frame": idx,
