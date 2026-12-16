@@ -55,7 +55,36 @@
 
 ## 검증
 
-- `npm test`: 51개 통과 (결투 규칙 22 · 렌더 3 · 기존 아레나 26).
-- `npm run build`: TypeScript + Vite 프로덕션 빌드 통과.
-- GitHub Actions `Deploy to GitHub Pages`: 아래 배포 기록 참고.
-- 브라우저 검증 스크린샷: `docs/images/` 참고.
+### 자동 검증
+
+- `npm test`: **51개 통과** — 결투 규칙 22 · 렌더 3 · 기존 아레나 26.
+  - 패기: 0.2초 저스트 / 미리 누른 일반 가드 / 맨몸 피격 / 탭 유지 / 게이지 고갈·봉인
+  - 상디 3연각을 매 타 저스트로 이어가기, 루피 개틀링 6연타를 일반 가드로 버티기
+  - 기모찌 100% 미만 발동 불가, 발동 시 예고 공격 중단, 연타 쿨다운·피해 누적, 마무리 일격, 러시 후 기모찌 0
+  - 시간만 보내서는 클리어되지 않음(60초), 스테이지 진행·+30 회복, 4단계 전부 격파 시 WIN, KO·일시 정지
+- `npm run build`: TypeScript(`tsc --noEmit`) + Vite 프로덕션 빌드 통과.
+
+### 배포
+
+- `main` 푸시 → GitHub Actions **`Deploy to GitHub Pages` 성공** (build + deploy).
+  - `6050f28` 개편 배포 · `6074f21`/`4a174c9` 예고 배너 · `6db0474`/`28110a1` 러시 연출 · `f7d0b94` 콤보 표기 · `a09af8e` 클리어 카드 문구
+- 라이브: <https://wogml3270.github.io/dice-kimochi-rush/?fresh=3>
+
+### 브라우저 확인 (라이브 사이트, Chrome)
+
+| 화면 | 파일 |
+| --- | --- |
+| 시작 화면 · 4단계 로스터 | `docs/images/duel-intro.png` |
+| 프랑키 예고 배너 · 수축 링 | `docs/images/duel-franky.png` |
+| 상디 예고 배너 · 게이지 | `docs/images/duel-telegraph.png` |
+| `지금! 패기!` 배너 + 판정 순간 | `docs/images/duel-guard-timing.png` |
+| 저스트 패기 성공(피해 0~1, 기모찌 +17) | `docs/images/duel-just-guard.png` |
+| 조로 엇박 참격 | `docs/images/duel-zoro.png` |
+| 루피 · 기모찌 MAX | `docs/images/duel-luffy-max.png` |
+| 황금도끼 러시 연타 | `docs/images/duel-rush.png` |
+| 스테이지 클리어 카드 | `docs/images/duel-stage-clear.png` |
+| 터치 UI(`?touch`) | `docs/images/duel-touch-intro.png` |
+
+- 확인한 것: 4명 등장, 공격 이름·예고 게이지·느낌표·수축 링 표시, 저스트 패기 판정(HP 100 유지·기모찌 +14~17), 일반 가드·맨몸 피격 피해, 황금도끼 러시 발동·연타 피해·러시 게이지, 스테이지 클리어 카드.
+- 검증용 쿼리: `?debug&stage=2&slow=20&kimochi=100&enemyhp=3` (디버그에서만 `window.__duel` 노출).
+- 한계: 브라우저는 데스크톱 Chrome 한 화면(1920×945)이라 실제 폰 화면·터치 감도·발열은 검증하지 않았다. 레이아웃은 최대 540px 단일 컬럼이라 폰에서도 같은 배치이며, `?touch`로 터치 UI를 확인했다. 초저사양·실기기 체감은 별도 검증이 필요하다.
