@@ -360,12 +360,15 @@
 .du-rail { display: grid; gap: 7px; align-content: start; min-width: 0; }
 .du-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: row;
   gap: 6px;
   padding: 8px;
   border: 1px solid var(--du-line);
   border-radius: 8px;
   background: linear-gradient(180deg, #241a29, #171020);
 }
+.du-panel > * { grid-column: 1 / -1; min-width: 0; }
 .du-panel__head { display: flex; align-items: center; gap: 8px; }
 .du-panel__head b { display: block; font-size: 13px; }
 .du-panel__head em { font-style: normal; font-size: 9.5px; color: #c7ab97; }
