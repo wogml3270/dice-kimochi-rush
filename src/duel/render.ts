@@ -108,16 +108,6 @@ function line(c: Ctx, x1: number, y1: number, x2: number, y2: number, color: str
   c.stroke();
 }
 
-function poly(c: Ctx, pts: number[][], color: string, w: number) {
-  c.strokeStyle = color;
-  c.lineWidth = w;
-  c.lineJoin = 'round';
-  c.lineCap = 'round';
-  c.beginPath();
-  pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-  c.stroke();
-}
-
 function path(c: Ctx, pts: number[][], fill: string, stroke?: string, lw = 1.5) {
   c.beginPath();
   pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
@@ -999,9 +989,8 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
 function drawStrike(c: Ctx, m: DuelModel) {
   const a = m.activeAttack;
   if (!a || a.def.kind !== 'giant') return;
-  const e = SPOT.enemy;
 
-  a.def.hits.forEach((hit, i) => {
+  a.def.hits.forEach(hit => {
     const p = strikeWindow(a.elapsed, hit.at);
     if (p === null) return;
     const near = clamp(1 - Math.abs(a.elapsed - hit.at) / 0.18, 0, 1);
