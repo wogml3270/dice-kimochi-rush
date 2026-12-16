@@ -1018,7 +1018,7 @@ function drawStrike(c: Ctx, m: DuelModel) {
 
 function drawWarnBanner(c: Ctx, a: ActiveAttack | null, lead: number) {
   const x = 56;
-  const y = 168;
+  const y = 164;
   const w = 368;
   const h = 30;
   const just = lead <= RULES.justWindow;
@@ -1044,13 +1044,13 @@ function drawWarnBanner(c: Ctx, a: ActiveAttack | null, lead: number) {
   c.fill();
   label(c, '!', x + 5 + chip / 2, y + 4 + chip - 4, just ? '#2a1a06' : '#fff2ef', 17, 0);
 
-  // 공격 이름
+  // 공격 이름 (저스트 구간에서는 '지금! 패기!'로 바뀐다)
   if (a) {
     c.textAlign = 'left';
     c.textBaseline = 'middle';
     c.font = '900 13px system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif';
     c.fillStyle = just ? '#ffe9b6' : '#ffd9cf';
-    c.fillText(a.def.name, x + 34, y + h / 2 + 1);
+    c.fillText(just ? '지금! 패기!' : a.def.name, x + 34, y + h / 2 + 1);
   }
 
   // 예고 게이지
@@ -1080,7 +1080,7 @@ function drawWarnBanner(c: Ctx, a: ActiveAttack | null, lead: number) {
     for (let i = 0; i < total; i++) {
       ellipse(c, x + 36 + i * 11, y + h - 6, 3.4, 3.4, i < a.hitIndex ? rgba('gold', 0.95) : 'rgba(255,255,255,0.22)');
     }
-    label(c, `${Math.min(a.hitIndex + 1, total)}/${total}`, x + w - 22, y + h - 2, 'rgba(255,240,210,0.75)', 10, 3);
+    label(c, `${Math.min(a.hitIndex + 1, total)}/${total}`, x + 40 + total * 11, y + h - 3, 'rgba(255,240,210,0.75)', 10, 3);
   }
   c.restore();
 }
@@ -1114,10 +1114,6 @@ function drawTelegraph(c: Ctx, m: DuelModel, reduced: boolean) {
   line(c, CHEST.x, CHEST.y - cross - 12, CHEST.x, CHEST.y - cross, rgba(tone, alpha), 2);
   line(c, CHEST.x, CHEST.y + cross, CHEST.x, CHEST.y + cross + 12, rgba(tone, alpha), 2);
   c.restore();
-
-  if (just) {
-    label(c, '지금!', SPOT.dice.x, SPOT.dice.y - DICE_H - 24 + Math.sin(t * 26) * 3, rgba('gold', 1), 26, 6);
-  }
 
   if (!reduced) {
     const fx = SPOT.enemy.x - 92;
