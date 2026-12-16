@@ -1,4 +1,4 @@
-import { DuelModel, RULES, SIZE, SPOT, clamp, mix, type FxTone } from './model';
+import { DuelModel, RULES, SIZE, SPOT, clamp, mix, type ActiveAttack, type FxTone } from './model';
 
 /** 갑판 테두리(무대 프레임) — 전투 판정과는 무관한 장식 좌표 */
 const ARENA = { left: 44, right: 436, top: 158, bottom: 438 } as const;
@@ -542,7 +542,7 @@ function drawDynamicBackdrop(c: Ctx, m: DuelModel, reduced: boolean) {
 // ───────────────────────────── fighters ─────────────────────────────
 
 const DICE_H = 156;
-const ENEMY_H: Record<string, number> = { franky: 182, sanji: 202, zoro: 182, luffy: 192 };
+const ENEMY_H: Record<string, number> = { franky: 182, sanji: 216, zoro: 184, luffy: 196 };
 const CHEST = { x: SPOT.dice.x + 4, y: SPOT.dice.y - 100 };
 
 function sprite(
@@ -1016,30 +1016,89 @@ function drawStrike(c: Ctx, m: DuelModel) {
 
 // ───────────────────────────── telegraphs ─────────────────────────────
 
+function drawWarnBanner(c: Ctx, a: ActiveAttack | null, lead: number) {
+  const x = 56;
+  const y = 168;
+  const w = 368;
+  const h = 30;
+  const just = lead <= RULES.justWindow;
+
+  c.save();
+  const grow = a && a.elapsed < 0.32 ? 0.94 + (a.elapsed / 0.32) * 0.06 : 1;
+  c.translate(240, y + h / 2);
+  c.scale(grow, grow);
+  c.translate(-240, -(y + h / 2));
+
+  // 패널
+  roundRect(c, x, y, w, h, 9);
+  c.fillStyle = 'rgba(8,6,16,0.72)';
+  c.fill();
+  c.strokeStyle = just ? rgba('gold', 0.95) : 'rgba(255,120,130,0.45)';
+  c.lineWidth = just ? 2 : 1.2;
+  c.stroke();
+
+  // 느낌표 칩
+  const chip = 22;
+  roundRect(c, x + 5, y + 4, chip, chip, 6);
+  c.fillStyle = just ? rgba('gold', 1) : 'rgba(255,84,104,0.86)';
+  c.fill();
+  label(c, '!', x + 5 + chip / 2, y + 4 + chip - 4, just ? '#2a1a06' : '#fff2ef', 17, 0);
+
+  // 공격 이름
+  if (a) {
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.font = '900 13px system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif';
+    c.fillStyle = just ? '#ffe9b6' : '#ffd9cf';
+    c.fillText(a.def.name, x + 34, y + h / 2 + 1);
+  }
+
+  // 예고 게이지
+  const gx = x + w - 168;
+  const gw = 156;
+  const gy = y + 9;
+  const gh = 12;
+  const fill = clamp(1 - lead / 1.1, 0, 1);
+  roundRect(c, gx, gy, gw, gh, 5);
+  c.fillStyle = 'rgba(255,255,255,0.08)';
+  c.fill();
+  const jw = (RULES.justWindow / 1.1) * gw;
+  roundRect(c, gx + gw - jw, gy, jw, gh, 4);
+  c.fillStyle = rgba('gold', 0.42);
+  c.fill();
+  roundRect(c, gx + 1, gy + 1, Math.max(2, (gw - 2) * fill), gh - 2, 4);
+  c.fillStyle = just ? rgba('gold', 1) : 'rgba(255,120,130,0.92)';
+  c.fill();
+  roundRect(c, gx, gy, gw, gh, 5);
+  c.strokeStyle = 'rgba(255,240,210,0.4)';
+  c.lineWidth = 1;
+  c.stroke();
+
+  // 콤보 핍
+  if (a && a.def.hits.length > 1) {
+    const total = a.def.hits.length;
+    for (let i = 0; i < total; i++) {
+      ellipse(c, x + 36 + i * 11, y + h - 6, 3.4, 3.4, i < a.hitIndex ? rgba('gold', 0.95) : 'rgba(255,255,255,0.22)');
+    }
+    label(c, `${Math.min(a.hitIndex + 1, total)}/${total}`, x + w - 22, y + h - 2, 'rgba(255,240,210,0.75)', 10, 3);
+  }
+  c.restore();
+}
+
 function drawTelegraph(c: Ctx, m: DuelModel, reduced: boolean) {
   const a = m.activeAttack;
   const next = m.nextHit();
   const t = m.clock;
-  const e = SPOT.enemy;
 
-  // 적 머리 위 느낌표
-  if (a && a.elapsed < 0.6) {
-    const k = 1 - a.elapsed / 0.6;
-    c.save();
-    c.globalAlpha = clamp(k * 1.6, 0, 1);
-    const bounce = Math.sin(t * 18) * 3;
-    label(c, '!', e.x, e.y - ENEMY_H[m.stage.id] - 18 + bounce, rgba('red', 1), 40, 7);
-    c.restore();
-  }
-
+  if (a && next) drawWarnBanner(c, a, next.at - a.elapsed);
   if (!a || !next) return;
+
   const lead = next.at - a.elapsed;
-  const leadMax = 1.1;
-  const k = clamp(lead / leadMax, 0, 1);
+  const k = clamp(lead / 1.1, 0, 1);
   const just = lead <= RULES.justWindow;
   const tone: FxTone = just ? 'gold' : next.weight === 'heavy' ? 'red' : 'white';
 
-  // 수축 링 (피격 지점)
+  // 수축 링 (피격 지점 = 다이스 가슴)
   c.save();
   const r = 26 + 92 * k;
   const alpha = 0.35 + 0.55 * (1 - k);
@@ -1057,47 +1116,23 @@ function drawTelegraph(c: Ctx, m: DuelModel, reduced: boolean) {
   c.restore();
 
   if (just) {
-    label(c, '지금!', CHEST.x, CHEST.y - 118 + Math.sin(t * 26) * 3, rgba('gold', 1), 24, 6);
+    label(c, '지금!', SPOT.dice.x, SPOT.dice.y - DICE_H - 24 + Math.sin(t * 26) * 3, rgba('gold', 1), 26, 6);
   }
-
-  // 예고 게이지 (적 머리 위)
-  const gx = e.x - 62;
-  const gy = e.y - ENEMY_H[m.stage.id] - 44;
-  const gw = 124;
-  const fill = clamp(1 - k, 0, 1);
-  c.save();
-  roundRect(c, gx, gy, gw, 10, 5);
-  c.fillStyle = 'rgba(8,6,16,0.72)';
-  c.fill();
-  // 저스트 구간 표시
-  const jw = (RULES.justWindow / leadMax) * gw;
-  roundRect(c, gx + gw - jw, gy, jw, 10, 4);
-  c.fillStyle = rgba('gold', 0.5);
-  c.fill();
-  roundRect(c, gx + 1, gy + 1, Math.max(2, (gw - 2) * fill), 8, 4);
-  c.fillStyle = just ? rgba('gold', 1) : next.weight === 'heavy' ? rgba('red', 0.95) : rgba('white', 0.9);
-  c.fill();
-  roundRect(c, gx, gy, gw, 10, 5);
-  c.strokeStyle = 'rgba(255,240,210,0.5)';
-  c.lineWidth = 1.2;
-  c.stroke();
-  // 콤보 핍
-  const total = a.def.hits.length;
-  if (total > 1) {
-    for (let i = 0; i < total; i++) {
-      ellipse(c, gx + 8 + i * 14, gy + 22, 4.4, 4.4, i < a.hitIndex ? rgba('gold', 0.95) : 'rgba(255,255,255,0.25)');
-    }
-    label(c, `${Math.min(a.hitIndex + 1, total)}/${total}`, gx + gw - 10, gy + 28, 'rgba(255,240,210,0.85)', 11, 3);
-  }
-  c.restore();
 
   if (!reduced) {
-    // 적 앞 스파크
-    const fx = e.x - 90;
+    const fx = SPOT.enemy.x - 92;
     const fy = CHEST.y + 2;
     for (let i = 0; i < 3; i++) {
       const ang = t * 5 + i * 2.1;
-      line(c, fx + Math.cos(ang) * 10, fy + Math.sin(ang) * 10, fx + Math.cos(ang) * (18 + 10 * (1 - k)), fy + Math.sin(ang) * (18 + 10 * (1 - k)), rgba(tone, 0.5), 2);
+      line(
+        c,
+        fx + Math.cos(ang) * 10,
+        fy + Math.sin(ang) * 10,
+        fx + Math.cos(ang) * (18 + 10 * (1 - k)),
+        fy + Math.sin(ang) * (18 + 10 * (1 - k)),
+        rgba(tone, 0.5),
+        2,
+      );
     }
   }
 }

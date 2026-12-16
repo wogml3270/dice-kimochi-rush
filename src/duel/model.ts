@@ -739,7 +739,6 @@ export class DuelModel {
     };
     this.lastTellAt = this.time;
     this.sound(def.hits[0].weight === 'heavy' ? 'tellHeavy' : 'tell');
-    this.addPopup(SPOT.enemy.x, SPOT.enemy.y - 208, def.name, 'red', 16, 1.0);
   }
 
   private updateAttack(dt: number) {
