@@ -1,7 +1,7 @@
 # 🎲 DICE: 기모찌 러시 (Dice Kimochi Rush)
 
 
-> **현재 기본 플레이: 프랑키 1대1 검수판**. 주먹을 받아 기모찌를 채운 뒤 빈틈에 직접 도끼를 맞혀 프랑키를 쓰러뜨린다. [플레이](https://wogml3270.github.io/dice-kimochi-rush/) · [피드백 9개 / 변경 사항 / 검수 기준](docs/franky-duel-review.md)
+> **현재 기본 플레이: 3단계 보스 러시 — 해적선 갑판**. 청록(패기) 공격은 받아서 기모찌를 채우고, 빨간(`!`) 공격은 대시로 피한 뒤, 빈틈에 도끼를 쳐서 적 HP를 0으로 만들면 격파한다. [플레이](https://wogml3270.github.io/dice-kimochi-rush/) · [개편 기록](docs/boss-rush-review.md)
 >
 > 아래는 기존 3웨이브 아레나의 기획 기록이다. 이전 빌드의 전투는 [`?classic`](https://wogml3270.github.io/dice-kimochi-rush/?classic)에서 플레이할 수 있다.
 

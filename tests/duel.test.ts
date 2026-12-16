@@ -1,112 +1,257 @@
 import { describe, expect, it } from 'vitest';
-import { DuelModel, HOME, RULES, type Sound } from '../src/duel/model';
+import { DuelModel, RULES, STAGES, type Sound } from '../src/duel/model';
 
-function until(m: DuelModel, time: number) {
-  while (m.phase === 'fight' && m.time < time - 1e-9) m.step(Math.min(1 / 240, time - m.time));
-}
-function start() {
+function make(stageIndex = 0) {
   const sounds: Sound[] = [];
   const m = new DuelModel(cue => sounds.push(cue));
-  m.start();
+  if (stageIndex === 0) m.start();
+  else m.startAt(stageIndex);
   return { m, sounds };
 }
-function land(m: DuelModel, contact: number) {
-  until(m, contact - RULES.swing);
-  m.swing();
-  until(m, contact + 0.005);
+
+function run(m: DuelModel, time: number) {
+  let guard = 0;
+  while (m.phase === 'fight' && m.time < time - 1e-9 && guard++ < 40000) {
+    m.step(Math.min(1 / 240, Math.max(0, time - m.time)));
+  }
 }
 
-describe('Franky duel', () => {
-  it('charges only when the committed punch actually hits, with a real HP cost', () => {
-    const { m } = start();
-    until(m, 3.499);
+function waitFor(m: DuelModel, cond: () => boolean, maxSeconds = 12) {
+  const end = m.time + maxSeconds;
+  let guard = 0;
+  while (m.phase === 'fight' && !cond() && m.time < end && guard++ < 40000) m.step(1 / 240);
+}
+
+function oneBasicSwing(m: DuelModel) {
+  m.attack();
+  const until = m.time + 0.4;
+  run(m, until);
+}
+
+describe('boss rush configuration', () => {
+  it('has 3 stages, each with at least two distinct attack kinds and blue/red mix', () => {
+    expect(STAGES).toHaveLength(3);
+    for (const stage of STAGES) {
+      const kinds = new Set(stage.patterns.map(p => p.kind === 'feint' ? `feint-${p.real?.kind}` : p.kind));
+      expect(kinds.size).toBeGreaterThanOrEqual(2);
+      expect(stage.patterns.some(p => p.tone === 'guard')).toBe(true);
+      expect(stage.patterns.some(p => p.tone === 'danger')).toBe(true);
+      expect(stage.hp).toBeGreaterThan(0);
+    }
+    expect(new Set(STAGES.map(s => s.id)).size).toBe(3);
+  });
+});
+
+describe('telegraph colors and guard rules', () => {
+  it('blue dash: holding haki guard chips HP, charges +38 and staggers the boss', () => {
+    const { m, sounds } = make(0);
+    m.patternIndex = 0; // 톱니 돌진 (guard/blue)
+    m.setGuard(true);
+    waitFor(m, () => m.stats.guarded > 0);
+    expect(m.hp).toBe(RULES.playerHp - 4);
+    expect(m.charge).toBe(RULES.guardCharge);
+    expect(m.staggered).toBe(true);
+    expect(m.stats.guarded).toBe(1);
+    expect(sounds).toContain('guard');
+    expect(m.activeAttack).toBe(null);
+    // stagger cancels the dash; the boss is left open for a counterattack
+    expect(m.stats.hurt).toBe(0);
+  });
+
+  it('blue dash without guard deals full damage and grants no charge', () => {
+    const { m } = make(0);
+    m.patternIndex = 0;
+    waitFor(m, () => m.stats.hurt > 0);
+    expect(m.hp).toBe(RULES.playerHp - 15);
     expect(m.charge).toBe(0);
-    expect(m.hp).toBe(100);
-    until(m, 3.51);
-    expect(m.charge).toBe(40);
-    expect(m.hp).toBe(78);
-    expect(m.bossHp).toBe(90);
-    expect(m.winded).toBe(true);
+    expect(m.staggered).toBe(false);
   });
-  it('lets the locked punch miss without silently rewarding the player', () => {
-    const { m } = start();
-    until(m, 3.145);
-    expect(m.locked).toBe(true);
-    m.move.x = 1;
-    until(m, 3.52);
-    expect(m.last?.cue).toBe('dodge');
+
+  it('red fan: guarding breaks the guard with heavy damage and gives no charge', () => {
+    const { m, sounds } = make(0);
+    m.patternIndex = 1; // 가시 탄막 (danger/red)
+    m.setGuard(true);
+    waitFor(m, () => m.stats.hurt > 0 || m.guardBroken);
+    expect(m.guardBroken).toBe(true);
+    expect(m.hp).toBe(RULES.playerHp - 18);
     expect(m.charge).toBe(0);
-    expect(m.hp).toBe(100);
+    expect(sounds).toContain('guardBreak');
   });
-  it('consumes charge on a real counter, with a separate on-beat bonus', () => {
-    const { m, sounds } = start();
-    until(m, 3.51);
-    land(m, 4);
-    expect(m.bossHp).toBe(52);
+
+  it('red fan: unguarded shot hurts less than a broken guard', () => {
+    const { m } = make(0);
+    m.patternIndex = 1;
+    waitFor(m, () => m.stats.hurt > 0);
+    expect(m.hp).toBe(RULES.playerHp - 14);
     expect(m.charge).toBe(0);
-    expect(sounds.filter(s => s === 'beat-strike')).toHaveLength(1);
-    land(m, 4.65);
-    expect(m.bossHp).toBe(45);
-    expect(m.last?.cue).toBe('strike');
   });
-  it('keeps the charge on a whiff, does no damage, and never emits the landed cue', () => {
-    const { m, sounds } = start();
-    until(m, 3.51);
-    m.player.x = 430;
-    land(m, 4);
-    expect(m.bossHp).toBe(90);
-    expect(m.charge).toBe(40);
-    expect(m.last?.cue).toBe('whiff');
-    expect(sounds).not.toContain('charged');
-    expect(sounds).not.toContain('strike');
+
+  it('dash i-frames evade attacks and grant a small charge', () => {
+    const { m, sounds } = make(0);
+    m.patternIndex = 1; // red fan
+    run(m, 2.62); // shots fired right after 2.55
+    expect(m.shots.length).toBeGreaterThanOrEqual(5);
+    let stepped = 0;
+    while (m.phase === 'fight' && stepped++ < 4000) {
+      const near = Math.min(...m.shots.map(s => Math.hypot(s.x - m.player.x, s.y - m.player.y)));
+      if (near < 72) break;
+      m.step(1 / 240);
+    }
+    expect(m.dash()).toBe(true);
+    run(m, m.time + 0.5);
+    expect(m.hp).toBe(RULES.playerHp);
+    expect(sounds).toContain('evade');
+    expect(m.stats.dodged).toBeGreaterThan(0);
+    expect(m.charge).toBeGreaterThanOrEqual(RULES.evadeCharge);
   });
-  it('guards outside the opening even in range', () => {
-    const { m } = start();
-    m.charge = 40;
-    m.player.y = HOME.y + 75;
-    land(m, 1);
-    expect(m.last?.cue).toBe('blocked');
-    expect(m.bossHp).toBe(90);
-    expect(m.charge).toBe(40);
+});
+
+describe('player offense', () => {
+  it('basic combo chains 7 / 8 / 13 damage within the combo window', () => {
+    const { m } = make(0);
+    m.player = { x: 240, y: 300 };
+    oneBasicSwing(m);
+    expect(m.bossHp).toBe(130 - 7);
+    oneBasicSwing(m);
+    expect(m.bossHp).toBe(130 - 7 - 8);
+    oneBasicSwing(m);
+    expect(m.bossHp).toBe(130 - 7 - 8 - 13);
   });
-  it('wins off-beat by landing three powered swings, not by waiting', () => {
-    const { m } = start();
-    for (const time of [4.25, 8.25, 12.25]) land(m, time);
-    expect(m.phase).toBe('win');
-    expect(m.hp).toBe(34);
-    expect(m.poweredHits).toBe(3);
-    expect(m.onBeatHits).toBe(0);
+
+  it('whiffs out of reach without damaging the boss', () => {
+    const { m, sounds } = make(0);
+    m.player = { x: 80, y: 420 };
+    m.attack();
+    run(m, 0.3);
+    expect(m.bossHp).toBe(130);
+    expect(sounds).not.toContain('swingHit');
   });
-  it('does not award a clear after 32 seconds of survival', () => {
-    const { m } = start();
-    m.player.x = 443; m.player.y = 430;
-    until(m, 38);
+
+  it('golden axe spends 100 charge for 58 damage, 87 against a staggered boss', () => {
+    const { m, sounds } = make(0);
+    m.charge = 100;
+    expect(m.special()).toBe(true);
+    expect(m.charge).toBe(0);
+    expect(sounds).toContain('special');
+    run(m, 0.3);
+    expect(m.bossHp).toBe(130 - RULES.specialDamage);
+    expect(sounds).toContain('specialHit');
+
+    const second = make(0);
+    second.m.charge = 100;
+    second.m.staggerUntil = 10;
+    expect(second.m.special()).toBe(true);
+    run(second.m, 0.3);
+    expect(second.m.bossHp).toBe(130 - Math.round(RULES.specialDamage * RULES.staggerBonus));
+  });
+
+  it('cannot spend a special without full charge', () => {
+    const { m } = make(0);
+    m.charge = 99;
+    expect(m.special()).toBe(false);
+    expect(m.charge).toBe(99);
+  });
+});
+
+describe('boss patterns', () => {
+  it('stage 1 combo: guarding all three hits charges 13 each (39 total), chips 9 HP and staggers', () => {
+    const { m } = make(1); // 보일러 K, pattern 0 = 증기 3연격 (blue)
+    m.patternIndex = 0;
+    m.setGuard(true);
+    waitFor(m, () => m.staggered, 8);
+    expect(m.stats.guarded).toBe(3);
+    expect(m.charge).toBe(RULES.comboGuardCharge * 3);
+    expect(m.hp).toBe(RULES.playerHp - 9);
+    expect(m.staggered).toBe(true);
+    expect(m.stats.hurt).toBe(0);
+  });
+
+  it('stage 2 feint: shows a fake warning then launches a real short-tell dash', () => {
+    const { m, sounds } = make(1);
+    m.patternIndex = 3; // 기습 돌진 (feint)
+    waitFor(m, () => m.activeAttack?.kind === 'feint', 4);
+    expect(m.activeAttack?.kind).toBe('feint');
+    waitFor(m, () => m.activeAttack?.kind === 'dash', 4);
+    expect(sounds).toContain('feint');
+    expect(m.activeAttack?.id).toBe('feint-real');
+    expect(m.activeAttack?.label).toBe('진짜 돌진!');
+  });
+
+  it('stage 1 blue ring: guarding blue projectiles charges per orb', () => {
+    const { m } = make(1);
+    m.patternIndex = 2; // 증기 파열 (blue ring)
+    m.setGuard(true);
+    m.player = { x: 240, y: 340 };
+    waitFor(m, () => m.charge > 0 || m.stats.hurt > 0, 8);
+    expect(m.stats.guarded).toBeGreaterThan(0);
+    expect(m.charge).toBeGreaterThan(0);
+    expect(m.stats.hurt).toBe(0);
+  });
+});
+
+describe('win / lose flow', () => {
+  it('does not clear a stage by merely surviving: the boss HP must reach 0', () => {
+    const { m } = make(0);
+    for (let i = 0; i < 45 * 60; i++) {
+      m.dashInvulnUntil = m.time + 1; // 고의로 무적 유지
+      m.player = { x: 430, y: 430 };
+      m.step(1 / 60);
+    }
     expect(m.phase).toBe('fight');
-    expect(m.bossHp).toBe(90);
-    expect(m.hp).toBe(100);
+    expect(m.bossHp).toBe(130);
   });
-  it('loses to repeated ignored hits and resets the run', () => {
-    const { m } = start();
-    for (const time of [3.52, 7.52, 11.52, 15.52, 19.52]) {
-      m.player.x = 240; m.player.y = 302;
-      until(m, time);
+
+  it('defeating a boss moves to stageClear; nextStage heals +35 and loads the next boss', () => {
+    const { m } = make(0);
+    m.hp = 50;
+    m.player = { x: 240, y: 300 };
+    m.bossHp = 5;
+    oneBasicSwing(m);
+    expect(m.bossHp).toBe(0);
+    expect(m.phase).toBe('stageClear');
+    m.nextStage();
+    expect(m.phase).toBe('fight');
+    expect(m.stageIndex).toBe(1);
+    expect(m.bossHp).toBe(STAGES[1].hp);
+    expect(m.hp).toBe(Math.min(RULES.playerHp, 50 + RULES.nextStageHeal));
+    expect(m.activeAttack).toBe(null);
+  });
+
+  it('clearing the final boss wins the run; restarting resets everything', () => {
+    const { m, sounds } = make(2);
+    m.player = { x: 240, y: 300 };
+    m.bossHp = 5;
+    oneBasicSwing(m);
+    expect(m.phase).toBe('win');
+    expect(sounds).toContain('win');
+    m.start();
+    expect(m.stageIndex).toBe(0);
+    expect(m.hp).toBe(100);
+    expect(m.charge).toBe(0);
+    expect(m.bossHp).toBe(STAGES[0].hp);
+    expect(m.stats.guarded).toBe(0);
+  });
+
+  it('repeated unguarded hits cause a KO and pause freezes combat', () => {
+    const { m, sounds } = make(0);
+    m.patternIndex = 0;
+    for (let i = 0; i < 20 && m.phase === 'fight'; i++) {
+      m.hp = 10;
+      while (m.phase === 'fight' && m.stats.hurt === 0 && m.time < 60) m.step(1 / 240);
+      if (m.stats.hurt > 0) break;
     }
     expect(m.phase).toBe('lose');
-    m.start();
-    expect(m.hp).toBe(100);
-    expect(m.punchesTaken).toBe(0);
-    expect(m.last).toBe(null);
-  });
-  it('freezes combat and the beat while paused', () => {
-    const { m } = start();
-    until(m, 2.75);
-    m.pause();
-    m.step(0.05);
-    m.swing();
-    expect(m.time).toBeCloseTo(2.75);
-    expect(m.swinging).toBe(false);
-    m.resume();
-    until(m, 3.52);
-    expect(m.hp).toBe(78);
+    expect(sounds).toContain('lose');
+
+    const paused = make(0);
+    run(paused.m, 1);
+    paused.m.pause();
+    const t = paused.m.time;
+    paused.m.step(0.05);
+    paused.m.attack();
+    expect(paused.m.time).toBe(t);
+    expect(paused.m.swinging()).toBe(false);
+    paused.m.resume();
+    expect(paused.m.phase).toBe('fight');
   });
 });
