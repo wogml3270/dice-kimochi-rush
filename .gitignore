@@ -3,3 +3,6 @@ dist
 .DS_Store
 *.local
 tools/__pycache__
+
+# 스프라이트 원화/중간 산출물 (public/assets/sprites 에 최종본만 커밋)
+art-src/

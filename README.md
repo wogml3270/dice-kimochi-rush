@@ -1,20 +1,18 @@
-# 🎲 DICE: 기모찌 러시 (Dice Kimochi Rush)
+# 🎲 기모찌 다이스 (Dice Kimochi Rush)
 
-
-> **현재 기본 플레이: 밀짚모자 해적단 정면 처맞기 4단계** — 프랑키 → 상디 → 조로 → 루피. 이동·회피·평타 없이, 공격이 닿는 순간 패기를 눌러 저스트 패기로 받아내고(기모찌 충전), **기모찌 100%에서만** 황금도끼 러시로 연타해 격파한다. [플레이](https://wogml3270.github.io/dice-kimochi-rush/) · [개편 기록](docs/straw-hat-duel-review.md)
+> **지금 플레이: 《ONE PIECE FILM GOLD》 밀짚모자 해적단 처맞기 로그라이크**
+> 다이스는 **맨몸**으로 시작한다. 일부러 처맞아 기모찌를 모으고, 죽을 때만 패기로 막고,
+> 도발로 강공격을 끌어내 2배로 받고, 스테이지마다 열리는 **그란 테소로 상점**에서
+> **테소로님의 황금갑옷**을 사 입는다. 기모찌 100%에서는 황금도끼 러시.
 >
-> 아래는 기존 3웨이브 아레나의 기획 기록이다. 이전 빌드의 전투는 [`?classic`](https://wogml3270.github.io/dice-kimochi-rush/?classic)에서 플레이할 수 있다.
+> [▶ 플레이](https://wogml3270.github.io/dice-kimochi-rush/) · [기획서](docs/kimochi-dice-gdd.md) · [개편 기록](docs/straw-hat-duel-review.md)
+>
+> - 전 캐릭터·전 동작 **16프레임(4×4) 스프라이트 시트** (다이스 기본/황금갑옷 + 프랑키·상디·조로·루피, 총 24시트 384프레임)
+> - 적은 전원 **왼쪽(다이스 방향)** 을 바라보고, 공격 모션은 예비동작→타격→회수로 이어진다
+> - PC 와이드(3열 아케이드) / 모바일 세로(1열) 반응형
+>
+> 아래는 2026-12 이전의 3웨이브 아레나 기획 기록이다(현재 라우트에서 제외).
 
-> **"피하지 마라. 골라서 맞아라."**
-> 적의 공격을 회피하는 대신 **기꺼이 맞아서 '기모찌 게이지'를 채우고**,
-> 죽음이 확정된 일격만 **무장색 패기**로 튕겨낸 뒤 **황금 도끼**로 판을 쓸어버리는 역발상 피격 쾌감 액션.
-
-![status](https://img.shields.io/badge/status-game%20design-gold)
-![platform](https://img.shields.io/badge/platform-web%20%2F%20mobile-informational)
-![engine](https://img.shields.io/badge/stack-Vite%20%2B%20React%20%2B%20TS-blue)
-![license](https://img.shields.io/badge/license-fan%20concept-lightgrey)
-
----
 
 ## 1. 게임 개요
 

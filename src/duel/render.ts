@@ -16,6 +16,7 @@ const RGB: Record<FxTone, string> = {
   teal: '111,245,236',
   red: '255,84,104',
   white: '255,246,230',
+  pink: '255,126,190',
 };
 
 const rgba = (tone: FxTone, a: number) => `rgba(${RGB[tone]},${clamp(a, 0, 1)})`;
@@ -29,28 +30,43 @@ function seeded(seed: number) {
 
 const base = import.meta.env.BASE_URL;
 
-/** 무대에 올리는 스프라이트 목록 */
-const SPRITES = [
-  'dice-idle',
-  'dice-hit',
-  'dice-parry',
-  'dice-fever',
-  'dice-ko',
-  'enemy-franky',
-  'enemy-franky-charge',
-  'enemy-sanji',
-  'enemy-sanji-kick',
-  'enemy-zoro',
-  'enemy-zoro-charge',
-  'enemy-luffy',
-  'enemy-luffy-punch',
+/** 무대에 올리는 16프레임 스프라이트 시트 (4×4, 셀 256px) */
+export const SPRITE_SHEETS = [
+  'dice-base-idle',
+  'dice-base-hit',
+  'dice-base-parry',
+  'dice-base-taunt',
+  'dice-base-rush',
+  'dice-base-ko',
+  'dice-armor-idle',
+  'dice-armor-hit',
+  'dice-armor-parry',
+  'dice-armor-taunt',
+  'dice-armor-rush',
+  'dice-armor-ko',
+  'franky-idle',
+  'franky-attack',
+  'franky-hurt',
+  'sanji-idle',
+  'sanji-attack',
+  'sanji-hurt',
+  'zoro-idle',
+  'zoro-attack',
+  'zoro-hurt',
+  'luffy-idle',
+  'luffy-attack',
+  'luffy-hurt',
 ] as const;
 
-export type Art = Record<string, HTMLImageElement>;
+export type SheetName = (typeof SPRITE_SHEETS)[number];
+export type Art = Partial<Record<SheetName, HTMLImageElement>> & Record<string, HTMLImageElement>;
+
+/** 시트 규격: 4열 × 4행 = 16프레임, 셀 256×256, 발 기준선 y=250 */
+export const SHEET = { cols: 4, rows: 4, cell: 256, feet: 250, charHeight: 236, frames: 16 } as const;
 
 export function loadDuelArt(): Art {
   const art: Art = {};
-  for (const name of SPRITES) {
+  for (const name of SPRITE_SHEETS) {
     const img = new Image();
     img.src = base + 'assets/sprites/' + name + '.png';
     img.decoding = 'sync';
@@ -541,14 +557,16 @@ function drawDynamicBackdrop(c: Ctx, m: DuelModel, reduced: boolean) {
 
 // ───────────────────────────── fighters ─────────────────────────────
 
-const DICE_H = 156;
-const ENEMY_H: Record<string, number> = { franky: 182, sanji: 216, zoro: 184, luffy: 196 };
+const DICE_H = 176;
+const ENEMY_H: Record<string, number> = { franky: 196, sanji: 214, zoro: 198, luffy: 200 };
 const CHEST = { x: SPOT.dice.x + 4, y: SPOT.dice.y - 100 };
 
-function sprite(
+/** 16프레임 시트에서 한 프레임을 발 기준으로 그린다 (프레임 간 흔들림 없음) */
+function sheetFrame(
   c: Ctx,
   art: Art,
   name: string,
+  frame: number,
   x: number,
   y: number,
   h: number,
@@ -556,14 +574,64 @@ function sprite(
 ) {
   const img = art[name];
   if (!img || !img.complete || img.naturalWidth === 0) return;
+  const f = ((Math.floor(frame) % SHEET.frames) + SHEET.frames) % SHEET.frames;
+  const col = f % SHEET.cols;
+  const row = Math.floor(f / SHEET.cols);
+  const cell = img.naturalWidth / SHEET.cols;
+  const cellPx = h * (SHEET.cell / SHEET.charHeight);
   c.save();
   c.translate(x, y);
   c.rotate(o.rot ?? 0);
   c.scale((o.face ?? 1) * (o.sx ?? 1), o.sy ?? 1);
   c.globalAlpha *= o.alpha ?? 1;
-  const w = (h * img.naturalWidth) / img.naturalHeight;
   c.imageSmoothingEnabled = false;
-  c.drawImage(img, -w / 2, -h, w, h);
+  c.drawImage(
+    img,
+    col * cell,
+    row * cell,
+    cell,
+    cell,
+    -cellPx / 2,
+    -cellPx * (SHEET.feet / SHEET.cell),
+    cellPx,
+    cellPx,
+  );
+  c.restore();
+}
+
+/** 대기 루프 프레임 */
+function idleFrame(t: number, fps = 8) {
+  return Math.floor(t * fps) % SHEET.frames;
+}
+
+/** 공격 시트를 예고→타격→회수 순서로 재생 */
+function attackFrame(elapsed: number, hits: { at: number }[]) {
+  const first = hits[0]?.at ?? 0.6;
+  const last = hits[hits.length - 1]?.at ?? first;
+  if (elapsed < first) {
+    // 0~5: 예비동작
+    return clamp(Math.floor((elapsed / Math.max(0.12, first)) * 5.999), 0, 5);
+  }
+  const strikeEnd = last + 0.16;
+  if (elapsed < strikeEnd) {
+    const span = Math.max(0.12, strikeEnd - first);
+    return 6 + clamp(Math.floor(((elapsed - first) / span) * 5.999), 0, 5);
+  }
+  const recover = clamp((elapsed - strikeEnd) / 0.45, 0, 1);
+  return 12 + Math.min(3, Math.floor(recover * 3.999));
+}
+
+function heart(c: Ctx, x: number, y: number, s: number, color: string, rot = 0) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(0, s * 0.35);
+  c.bezierCurveTo(-s, -s * 0.5, -s * 0.45, -s, 0, -s * 0.42);
+  c.bezierCurveTo(s * 0.45, -s, s, -s * 0.5, 0, s * 0.35);
+  c.closePath();
+  c.fill();
   c.restore();
 }
 
@@ -657,112 +725,139 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   const guarding = m.isGuarding();
   const hurt = live && m.time < m.hurtUntil;
   const rushing = m.rushing;
-  const broken = m.guardBroken && live;
+  const taunting = live && m.time - m.tauntAt < 1.15;
   const swingAge = m.time - m.lastSwingAt;
   const swinging = rushing && swingAge < 0.14;
+  const prefix = m.armored ? 'dice-armor' : 'dice-base';
 
-  drawShadow(c, p.x, p.y + 3, 74);
-  if (guarding) ellipse(c, p.x + 6, p.y + 3, 66, 12, rgba('blue', 0.2));
+  drawShadow(c, p.x, p.y + 3, 76);
 
-  // 기모찌 MAX 오라
-  if (m.kimochi >= RULES.maxKimochi && !rushing && live) {
-    const pulse = 0.5 + 0.5 * Math.sin(t * 6);
-    const g = c.createRadialGradient(p.x, p.y - 78, 8, p.x, p.y - 78, 104 + pulse * 10);
-    g.addColorStop(0, rgba('gold', 0.22 + 0.12 * pulse));
-    g.addColorStop(0.6, rgba('gold', 0.09));
-    g.addColorStop(1, rgba('gold', 0));
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(p.x, p.y - 78, 108 + pulse * 10, 0, Math.PI * 2);
-    c.fill();
-    if (!reduced) {
-      for (let i = 0; i < 10; i++) {
-        const ph = (t * 52 + i * 29) % 120;
-        ellipse(c, p.x + Math.cos(i * 0.63 + t * 1.6) * (44 + (i % 3) * 8), p.y - 20 - ph, 2.4, 2.4, rgba('gold', 0.7 * (1 - ph / 120)));
-      }
-    }
-    label(c, 'MAX', p.x, p.y - 172 + Math.sin(t * 5) * 2, rgba('gold', 0.95), 15, 4);
-  }
-
-  // 러시 오라 + 잔상
-  if (rushing) {
+  // 기모찌가 차오를수록 핑크+골드 광기 오라가 짙어진다
+  const ratio = rushing ? 1 : m.kimochi / RULES.maxKimochi;
+  if (live && ratio > 0.08) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * (3 + ratio * 5));
+    const rad = 70 + ratio * 66 + pulse * 12;
+    const g = c.createRadialGradient(p.x, p.y - 86, 8, p.x, p.y - 86, rad);
+    g.addColorStop(0, rgba('pink', 0.1 + ratio * 0.2));
+    g.addColorStop(0.55, rgba('gold', 0.06 + ratio * 0.12));
+    g.addColorStop(1, rgba('pink', 0));
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const g = c.createRadialGradient(p.x, p.y - 70, 10, p.x, p.y - 70, 112);
-    g.addColorStop(0, rgba('gold', 0.16));
-    g.addColorStop(0.55, rgba('gold', 0.07));
-    g.addColorStop(1, rgba('gold', 0));
     c.fillStyle = g;
     c.beginPath();
-    c.arc(p.x, p.y - 70, 112, 0, Math.PI * 2);
+    c.arc(p.x, p.y - 86, rad, 0, Math.PI * 2);
     c.fill();
     c.restore();
-    for (let i = 1; i <= 2; i++) {
-      sprite(c, art, 'dice-fever', p.x - i * 7, p.y + i * 2, DICE_H, {
-        alpha: 0.1 / i,
-        rot: -0.04 * i,
-        sx: 1.02,
-      });
+    if (!reduced && ratio > 0.35) {
+      const n = Math.round(ratio * 7);
+      for (let i = 0; i < n; i++) {
+        const ang = t * 1.4 + (i * Math.PI * 2) / Math.max(1, n);
+        const rx = 52 + (i % 3) * 9;
+        const ry = 62 + (i % 2) * 14;
+        heart(c, p.x + Math.cos(ang) * rx, p.y - 92 + Math.sin(ang) * ry, 5 + (i % 2), rgba('pink', 0.35 + ratio * 0.45), Math.sin(ang) * 0.4);
+      }
     }
   }
 
-  let img = 'dice-idle';
-  if (m.phase === 'lose') img = 'dice-ko';
-  else if (rushing) img = 'dice-fever';
-  else if (guarding) img = 'dice-parry';
-  else if (m.phase === 'win') img = 'dice-fever';
-  else if (hurt) img = 'dice-hit';
+  if (m.kimochi >= RULES.maxKimochi && !rushing && live) {
+    label(c, 'MAX', p.x, p.y - 178 + Math.sin(t * 5) * 2, rgba('gold', 0.95), 15, 4);
+  }
 
-  const bob = reduced ? 0 : Math.sin(t * 2.6) * 1.6;
+  // 러시 잔상
+  if (rushing) {
+    const rushSheet = prefix + '-rush';
+    const rf = Math.floor((m.time - m.rushAt) * 20) % SHEET.frames;
+    for (let i = 1; i <= 2; i++) {
+      sheetFrame(c, art, rushSheet, rf - i * 2, p.x - i * 8, p.y + i * 2, DICE_H, { alpha: 0.09 / i, rot: -0.04 * i });
+    }
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(p.x, p.y - 76, 10, p.x, p.y - 76, 118);
+    g.addColorStop(0, rgba('gold', 0.2));
+    g.addColorStop(0.5, rgba('pink', 0.1));
+    g.addColorStop(1, rgba('gold', 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(p.x, p.y - 76, 118, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
+
+  let sheet = prefix + '-idle';
+  let frame = idleFrame(t, 8);
+  if (m.phase === 'lose') {
+    sheet = prefix + '-ko';
+    frame = clamp(Math.floor((m.clock - m.koClock) * 18), 0, 15);
+  } else if (m.phase === 'win') {
+    sheet = prefix + '-idle';
+    frame = idleFrame(t, 10);
+  } else if (rushing) {
+    sheet = prefix + '-rush';
+    frame = Math.floor((m.time - m.rushAt) * 20) % SHEET.frames;
+  } else if (guarding) {
+    sheet = prefix + '-parry';
+    frame = 2 + (Math.floor(t * 14) % 12);
+  } else if (hurt) {
+    sheet = prefix + '-hit';
+    frame = clamp(Math.floor((m.time - (m.hurtUntil - RULES.hurtLock)) * 26), 0, 15);
+  } else if (taunting) {
+    sheet = prefix + '-taunt';
+    frame = clamp(Math.floor(((m.time - m.tauntAt) / 1.15) * 16), 0, 15);
+  }
+
   let rot = 0;
   let sx = 1;
-  let sy = 1 + (reduced ? 0 : Math.sin(t * 2.6) * 0.012);
+  let sy = 1;
   let dx = 0;
-  let dy = -bob;
+  let dy = 0;
 
   if (guarding) {
-    sx = 1.06;
-    sy = 0.95;
-    rot = -0.02;
-  }
-  if (hurt) {
-    rot = -0.17;
-    sx = 1.08;
-    sy = 0.93;
-    dx = -12;
+    sx = 1.04;
+    sy = 0.97;
+    rot = -0.015;
   }
   if (m.phase === 'lose') {
-    rot = -1.35;
-    dy = -12;
-    sx = 0.96;
+    rot = reduced ? -1.3 : -1.3;
+    dy = -6;
   }
   if (rushing) {
     const beat = Math.sin((m.swings + 1) * 2.1 + t * 6);
-    rot = beat * 0.1;
-    sx = 1.06;
-    sy = 0.96;
-    dx = 6 + Math.abs(beat) * 6;
-    dy = -Math.abs(beat) * 8;
+    rot = beat * 0.06;
+    dx = 4 + Math.abs(beat) * 5;
+    dy = -Math.abs(beat) * 5;
   }
-  if (broken) rot += reduced ? 0 : Math.sin(t * 44) * 0.05;
+  if (m.guardBroken && live) rot += reduced ? 0 : Math.sin(t * 44) * 0.05;
 
   const axeSw = clamp((0.14 - swingAge) / 0.14, 0, 1);
   const axeBase = -2.0 + m.swings * 1.7;
   const axeAng = mix(axeBase, axeBase + 2.2, 1 - axeSw);
   if (rushing) drawAxeAt(c, p.x + 22, p.y - 100, axeAng, true, 1.0);
 
-  sprite(c, art, img, p.x + dx, p.y + dy, DICE_H, { rot, sx, sy, face: 1, alpha: m.phase === 'lose' ? 0.9 : 1 });
+  sheetFrame(c, art, sheet, frame, p.x + dx, p.y + dy, DICE_H, { rot, sx, sy, alpha: m.phase === 'lose' ? 0.95 : 1 });
 
-  // 피격 잔열
+  // 피격 순간 황홀 광채
   if (hurt) {
     c.save();
     c.globalCompositeOperation = 'lighter';
-    ellipse(c, p.x - 4, p.y - 82, 42, 58, 'rgba(255,255,255,0.2)');
+    ellipse(c, p.x - 2, p.y - 96, 52, 66, rgba('pink', 0.26));
+    const g = c.createRadialGradient(p.x, p.y - 96, 4, p.x, p.y - 96, 96);
+    g.addColorStop(0, rgba('pink', 0.35));
+    g.addColorStop(1, rgba('pink', 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(p.x, p.y - 96, 96, 0, Math.PI * 2);
+    c.fill();
     c.restore();
+    if (!reduced) {
+      for (let i = 0; i < 5; i++) {
+        const a = t * 6 + i * 1.26;
+        heart(c, p.x + Math.cos(a) * (40 + i * 5), p.y - 120 + Math.sin(a) * (30 + i * 3), 6, rgba('pink', 0.8), Math.sin(a) * 0.5);
+      }
+    }
   }
 
   if (guarding) drawHakiBarrier(c, t, reduced, 1);
-  if (broken) {
+  if (m.guardBroken && live) {
     c.save();
     for (let i = 0; i < 6; i++) {
       const ang = i * 1.1 + t * 1.6;
@@ -776,11 +871,20 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
         2,
       );
     }
-    label(c, '패기 봉인', p.x, p.y - 186, rgba('red', 0.95), 14, 4);
+    label(c, '패기 봉인', p.x, p.y - 190, rgba('red', 0.95), 14, 4);
     c.restore();
   }
 
-  // 러시 중 황금도끼 궤적
+  // 황금갑옷 광택
+  if (m.armored && !reduced) {
+    const glint = (t * 0.6) % 1;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 0.25 * (1 - glint);
+    ellipse(c, p.x - 18 + glint * 60, p.y - 150 + glint * 30, 5, 14, rgba('gold', 0.9));
+    c.restore();
+  }
+
   if (rushing) {
     const sw = axeSw;
     if (swinging && sw > 0) {
@@ -816,7 +920,8 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   const t = m.clock;
   const stage = m.stage;
   const a = m.activeAttack;
-  const h = ENEMY_H[stage.id] ?? 186;
+  const h = ENEMY_H[stage.id] ?? 196;
+  const prefix = stage.sprite;
 
   const striking = !!a && a.def.hits.some(hit => strikeWindow(a.elapsed, hit.at) !== null);
   const winding = !!a && a.elapsed < a.def.hits[0].at - 0.1;
@@ -826,11 +931,21 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
 
   drawShadow(c, e.x + 6, e.y + 4, 92);
 
-  let img = stage.sprite;
-  if (down) img = stage.sprite;
-  else if (stage.id === 'sanji') img = striking ? stage.chargeSprite : stage.sprite;
-  else if (stage.id === 'luffy') img = striking ? stage.chargeSprite : stage.sprite;
-  else if (striking || (winding && a && a.elapsed > a.def.hits[0].at - 0.75)) img = stage.chargeSprite;
+  let sheet = prefix + '-idle';
+  let frame = idleFrame(t, 7);
+  if (down) {
+    sheet = prefix + '-hurt';
+    frame = clamp(Math.floor((m.clock - m.downClock) * 12), 0, 15);
+  } else if (hurt) {
+    sheet = prefix + '-hurt';
+    frame = clamp(Math.floor((m.time - (m.enemyHurtUntil - 0.16)) * 60), 0, 15);
+  } else if (a) {
+    sheet = prefix + '-attack';
+    frame = attackFrame(a.elapsed, a.def.hits);
+  } else if (winding) {
+    sheet = prefix + '-attack';
+    frame = 0;
+  }
 
   let rot = reduced ? 0 : Math.sin(t * 2.2 + 1) * 0.012;
   let dy = reduced ? 0 : Math.sin(t * 2.2 + 1) * 1.4;
@@ -854,18 +969,17 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     dx = 24;
   }
   if (winding) {
-    sy = 1 - 0.02 * Math.sin(t * 24);
+    sy = 1 - 0.015 * Math.sin(t * 24);
     sx = 1.02;
     dx = 6;
   }
   if (striking) {
-    dx = -14;
-    sx = 1.03;
+    dx = -10;
+    sx = 1.02;
   }
 
-  sprite(c, art, img, e.x + dx, e.y + dy, h, { rot, sx, sy, alpha, face: -1 });
+  sheetFrame(c, art, sheet, frame, e.x + dx, e.y + dy, h, { rot, sx, sy, alpha });
 
-  // 기절 별
   if (stagger && !down) {
     for (let i = 0; i < 3; i++) {
       const ang = t * 3 + (i * Math.PI * 2) / 3;
@@ -1282,6 +1396,32 @@ function drawBursts(c: Ctx, m: DuelModel) {
         }
         break;
       }
+      case 'heart': {
+        if (age > 0.75) break;
+        const k = age / 0.75;
+        const a = 1 - k;
+        for (let i = 0; i < 8; i++) {
+          const ang = i * 0.785 + b.seed;
+          const r = 14 + k * (b.radius + (i % 3) * 18);
+          heart(c, b.x + Math.cos(ang) * r, b.y + Math.sin(ang) * r - k * 26, 6 * (1 - k) + 2, rgba(i % 2 ? 'pink' : 'gold', a * 0.9), Math.sin(ang + k) * 0.5);
+        }
+        ring(c, b.x, b.y, 12 + k * (b.radius + 24), rgba('pink', a * 0.5), 2.5);
+        break;
+      }
+      case 'coin': {
+        if (age > 0.6) break;
+        const k = age / 0.6;
+        const a = 1 - k;
+        for (let i = 0; i < 6; i++) {
+          const ang = -1.2 + i * 0.42 + b.seed * 0.1;
+          const r = 10 + k * (b.radius + 18);
+          const cx = b.x + Math.cos(ang) * r;
+          const cy = b.y + Math.sin(ang) * r - k * 18;
+          ellipse(c, cx, cy, 5 * (1 - k) + 1.5, 7 * (1 - k) + 2, rgba('gold', a));
+          ellipse(c, cx, cy, 2.5 * (1 - k) + 0.8, 4 * (1 - k) + 1, rgba('white', a * 0.7));
+        }
+        break;
+      }
       case 'ko': {
         if (age > 1.0) break;
         const k = age / 1.0;
@@ -1342,7 +1482,7 @@ function drawRushOverlay(c: Ctx, m: DuelModel) {
   }
   c.restore();
   // 러시 남은 시간 바
-  const left = m.rushLeft / RULES.rushDuration;
+  const left = m.rushLeft / m.rushDuration;
   c.save();
   roundRect(c, 120, 448, 240, 12, 6);
   c.fillStyle = 'rgba(8,6,16,0.75)';
@@ -1356,11 +1496,32 @@ function drawRushOverlay(c: Ctx, m: DuelModel) {
 
 // ───────────────────────────── main draw ─────────────────────────────
 
-export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, reduced: boolean) {
-  const k = width / SIZE;
-  c.setTransform(k, 0, 0, k, 0, 0);
+export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: number, reduced: boolean) {
+  const k = Math.max(0.0001, height / SIZE);
+  const ox = (width - SIZE * k) / 2;
+  c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalAlpha = 1;
   c.globalCompositeOperation = 'source-over';
+  // 와이드 화면: 아레나 좌우 여백을 금빛 안개로 채운다
+  c.fillStyle = '#06040c';
+  c.fillRect(0, 0, width, height);
+  if (ox > 1) {
+    const fog = c.createLinearGradient(0, 0, width, 0);
+    fog.addColorStop(0, 'rgba(120,70,20,0.35)');
+    fog.addColorStop(0.5, 'rgba(20,12,30,0)');
+    fog.addColorStop(1, 'rgba(120,70,20,0.35)');
+    c.fillStyle = fog;
+    c.fillRect(0, 0, width, height);
+    for (let i = 0; i < 2; i++) {
+      const gx = i === 0 ? ox * 0.5 : width - ox * 0.5;
+      const g = c.createRadialGradient(gx, height * 0.5, 10, gx, height * 0.5, Math.max(ox, height * 0.5));
+      g.addColorStop(0, 'rgba(242,194,97,0.12)');
+      g.addColorStop(1, 'rgba(242,194,97,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, width, height);
+    }
+  }
+  c.setTransform(k, 0, 0, k, ox, 0);
 
   const bg = ensureDeck();
   if (bg) c.drawImage(bg, 0, 0, SIZE, SIZE);
@@ -1412,5 +1573,47 @@ export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, reduced:
     vg.addColorStop(1, `rgba(255,190,80,${0.14 + 0.06 * Math.sin(m.clock * 10)})`);
     c.fillStyle = vg;
     c.fillRect(0, 0, SIZE, SIZE);
+  }
+}
+
+/** 검증용: 시트의 16프레임을 셀 경계·발 기준선과 함께 그린다 (?frames=이름) */
+export function drawFrameDebug(c: Ctx, art: Art, name: string, width: number, height: number) {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.fillStyle = '#101018';
+  c.fillRect(0, 0, width, height);
+  const img = art[name];
+  if (!img || !img.complete || img.naturalWidth === 0) {
+    c.fillStyle = '#ff8888';
+    c.font = '20px monospace';
+    c.fillText('sheet not loaded: ' + name, 24, 40);
+    return;
+  }
+  const cols = SHEET.cols;
+  const rows = SHEET.rows;
+  const pad = 24;
+  const cellPx = Math.floor(Math.min((width - pad * 2) / cols, (height - pad * 2 - 36) / rows));
+  const ox = (width - cellPx * cols) / 2;
+  const oy = pad + 24;
+  const cell = img.naturalWidth / cols;
+  c.fillStyle = '#ffe9b0';
+  c.font = 'bold 18px monospace';
+  c.fillText(name + '  ·  4×4 · 16 frames · cell ' + cell + 'px', ox, pad + 12);
+  for (let i = 0; i < 16; i++) {
+    const cx = ox + (i % cols) * cellPx;
+    const cy = oy + Math.floor(i / cols) * cellPx;
+    c.drawImage(img, (i % cols) * cell, Math.floor(i / cols) * cell, cell, cell, cx, cy, cellPx, cellPx);
+    c.strokeStyle = 'rgba(120,220,255,0.35)';
+    c.lineWidth = 1;
+    c.strokeRect(cx + 0.5, cy + 0.5, cellPx - 1, cellPx - 1);
+    // 발 기준선 (셀 y=250/256)
+    const fy = cy + (cellPx * SHEET.feet) / SHEET.cell;
+    c.strokeStyle = 'rgba(255,90,120,0.75)';
+    c.beginPath();
+    c.moveTo(cx, fy);
+    c.lineTo(cx + cellPx, fy);
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.75)';
+    c.font = '11px monospace';
+    c.fillText(String(i), cx + 4, cy + 14);
   }
 }

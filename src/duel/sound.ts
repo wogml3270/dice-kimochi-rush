@@ -15,6 +15,7 @@ export class DuelSound {
   private voice: AudioBuffer | null = null;
   private enabled = true;
   private hitPitch = 0;
+  private lastVoice = 0;
 
   unlock() {
     const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -97,6 +98,26 @@ export class DuelSound {
     s.stop(start + time + 0.01);
   }
 
+  /** 브라우저 음성 합성으로 '기모찌~' — 없으면 합성음만 난다. */
+  private moan() {
+    const now = performance.now();
+    if (now - this.lastVoice < 320) return;
+    this.lastVoice = now;
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    try {
+      const utter = new SpeechSynthesisUtterance(Math.random() < 0.5 ? '기모찌' : '기모찌~ 좋아');
+      utter.lang = 'ko-KR';
+      utter.pitch = 1.5 + Math.random() * 0.5;
+      utter.rate = 0.85 + Math.random() * 0.2;
+      utter.volume = 0.55;
+      synth.cancel();
+      synth.speak(utter);
+    } catch {
+      /* 음성이 없어도 타격음은 난다 */
+    }
+  }
+
   private yell(delay = 0) {
     if (!this.context || !this.gain || !this.voice) return;
     const ctx = this.context;
@@ -146,6 +167,28 @@ export class DuelSound {
       case 'guardBreak':
         this.tone(430, 85, 0.3, 0.42, 'square');
         this.grit(480, 0.26, 0.42);
+        break;
+      case 'kimochi':
+        this.moan();
+        this.tone(320, 720, 0.18, 0.2, 'sawtooth');
+        this.tone(720, 480, 0.16, 0.14, 'triangle', 0.08);
+        break;
+      case 'taunt':
+        this.tone(520, 880, 0.1, 0.16, 'square');
+        this.tone(880, 660, 0.12, 0.12, 'triangle', 0.09);
+        this.grit(2200, 0.12, 0.14, 0, 1.4);
+        this.moan();
+        break;
+      case 'coin':
+        this.tone(1180, 1560, 0.06, 0.08, 'triangle');
+        this.tone(1560, 1860, 0.07, 0.06, 'triangle', 0.05);
+        break;
+      case 'buy':
+        [660, 880, 1046].forEach((n, i) => this.tone(n, n, 0.14, 0.13, 'triangle', i * 0.06));
+        break;
+      case 'armor':
+        [196, 294, 392, 588, 784].forEach((n, i) => this.tone(n, n * 1.5, 0.3, 0.18, 'triangle', i * 0.07));
+        this.grit(3000, 0.4, 0.2, 0, 1.1);
         break;
       case 'naked':
         this.tone(210, 58, 0.22, 0.44);

@@ -72,22 +72,34 @@ function mockCtx(): { ctx: CanvasRenderingContext2D; calls: string[] } {
 }
 
 function art(): Art {
-  const img = { complete: true, naturalWidth: 300, naturalHeight: 500 } as unknown as HTMLImageElement;
-  return {
-    'dice-idle': img,
-    'dice-hit': img,
-    'dice-parry': img,
-    'dice-fever': img,
-    'dice-ko': img,
-    'enemy-franky': img,
-    'enemy-franky-charge': img,
-    'enemy-sanji': img,
-    'enemy-sanji-kick': img,
-    'enemy-zoro': img,
-    'enemy-zoro-charge': img,
-    'enemy-luffy': img,
-    'enemy-luffy-punch': img,
-  };
+  const img = { complete: true, naturalWidth: 1024, naturalHeight: 1024 } as unknown as HTMLImageElement;
+  const sheets = [
+    'dice-base-idle',
+    'dice-base-hit',
+    'dice-base-parry',
+    'dice-base-taunt',
+    'dice-base-rush',
+    'dice-base-ko',
+    'dice-armor-idle',
+    'dice-armor-hit',
+    'dice-armor-parry',
+    'dice-armor-taunt',
+    'dice-armor-rush',
+    'dice-armor-ko',
+    'franky-idle',
+    'franky-attack',
+    'franky-hurt',
+    'sanji-idle',
+    'sanji-attack',
+    'sanji-hurt',
+    'zoro-idle',
+    'zoro-attack',
+    'zoro-hurt',
+    'luffy-idle',
+    'luffy-attack',
+    'luffy-hurt',
+  ];
+  return Object.fromEntries(sheets.map(n => [n, img])) as Art;
 }
 
 function model(stage: number) {
@@ -102,8 +114,8 @@ describe('무대 렌더링', () => {
     for (let i = 0; i < STAGES.length; i++) {
       const { ctx, calls } = mockCtx();
       const m = model(i);
-      expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
-      expect(calls).toContain('drawImage:5');
+      expect(() => drawDuel(ctx, m, art(), 1280, 720, false)).not.toThrow();
+      expect(calls).toContain('drawImage:9');
     }
   });
 
@@ -114,20 +126,20 @@ describe('무대 렌더링', () => {
     // 예고 중
     m.nextAttackAt = m.time;
     for (let i = 0; i < 30; i++) m.step(1 / 240);
-    expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
+    expect(() => drawDuel(ctx, m, art(), 1280, 720, false)).not.toThrow();
 
     // 가드
     m.pressGuard();
-    expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
+    expect(() => drawDuel(ctx, m, art(), 1280, 720, false)).not.toThrow();
 
     // 저스트 패기 연출
     m.kimochi = RULES.maxKimochi;
-    expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
+    expect(() => drawDuel(ctx, m, art(), 1280, 720, false)).not.toThrow();
 
     // 러시 연타
     m.startRush();
     m.mash();
-    expect(() => drawDuel(ctx, m, art(), 960, false)).not.toThrow();
+    expect(() => drawDuel(ctx, m, art(), 1280, 720, false)).not.toThrow();
 
     // 피격 연출
     const hurt = model(3);
@@ -135,15 +147,15 @@ describe('무대 렌더링', () => {
     hurt.kimochi = RULES.maxKimochi;
     hurt.startRush();
     hurt.mash();
-    expect(() => drawDuel(ctx, hurt, art(), 960, true)).not.toThrow();
-    expect(['stageClear', 'win']).toContain(hurt.phase);
+    expect(() => drawDuel(ctx, hurt, art(), 1280, 720, true)).not.toThrow();
+    expect(['shop', 'win']).toContain(hurt.phase);
   });
 
   it('모션 감소 옵션에서도 그린다', () => {
     const { ctx } = mockCtx();
     const m = model(1);
-    m.guardMeter = 0;
+    m.haki = 0;
     m.pressGuard();
-    expect(() => drawDuel(ctx, m, art(), 480, true)).not.toThrow();
+    expect(() => drawDuel(ctx, m, art(), 480, 480, true)).not.toThrow();
   });
 });
