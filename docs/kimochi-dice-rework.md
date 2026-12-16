@@ -133,6 +133,7 @@
 | --- | --- |
 | PC 인트로 · 4단계 로스터 | `docs/images/rework-pc-intro.png` |
 | PC 프랑키전 (무대 좌우 마퀴) | `docs/images/rework-pc-franky.png` |
+| 방향 확인 클로즈업(다이스 → 오른쪽 / 조로 → 왼쪽) | `docs/images/rework-pc-direction.png` |
 | PC 상디전 | `docs/images/rework-pc-sanji.png` |
 | PC 황금갑옷 착용 · 조로전 | `docs/images/rework-pc-armored-zoro.png` |
 | PC 루피전 | `docs/images/rework-pc-luffy.png` |
