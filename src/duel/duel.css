@@ -241,8 +241,10 @@
 
 /* 오버레이 */
 .du-cover {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  z-index: 35;
+  overflow: auto;
   display: grid;
   place-items: center;
   padding: 10px;
@@ -578,11 +580,22 @@
 /* 모바일: 한 열 컴팩트 */
 @container (max-width: 899px) {
   .du-body { gap: 7px; }
-  .du-rail--enemy .du-panel--rules { display: none; }
-  .du-rail--enemy .du-panel--log { order: 3; }
+  .du-rail--enemy .du-panel--rules,
+  .du-rail--enemy .du-panel--intel,
+  .du-rail--enemy .du-panel:first-child { display: none; }
   .du-rail--enemy { grid-template-columns: 1fr; }
   .du-rail--player .du-panel--keys { display: none; }
+  .du-head { flex-wrap: wrap; row-gap: 4px; }
+  .du-head__brand { flex: 1 1 100%; }
+  .du-head h1 { font-size: 24px; white-space: nowrap; }
+  .du-head__wallet { margin-left: 0; }
+  .du-head__tools { margin-left: auto; }
+  .du-head__wallet i { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .du-kicker { font-size: 9px; letter-spacing: 0.1em; }
+  .du-panel { padding: 7px; }
+  .du-log { max-height: 76px; }
   .du-stage { aspect-ratio: 4 / 3; }
+  .du-card { max-width: 100%; }
   .du-shop { padding: 10px; }
   .du-offers { grid-template-columns: 1fr; }
   .du-offer { min-height: 0; }
