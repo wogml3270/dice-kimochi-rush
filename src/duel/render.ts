@@ -582,7 +582,7 @@ function drawAxeAt(c: Ctx, x: number, y: number, ang: number, charged: boolean, 
   path(c, [[56, -6], [63, -14], [70, -9], [71, 0], [65, 7], [57, 5]], '#7a5330', charged ? '#ffe9a8' : '#c9a06a');
   if (charged) {
     c.globalCompositeOperation = 'lighter';
-    ellipse(c, 70, 2, 26, 26, rgba('gold', 0.32));
+    ellipse(c, 70, 2, 20, 20, rgba('gold', 0.24));
   }
   c.restore();
 }
@@ -746,6 +746,11 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   }
   if (broken) rot += reduced ? 0 : Math.sin(t * 44) * 0.05;
 
+  const axeSw = clamp((0.14 - swingAge) / 0.14, 0, 1);
+  const axeBase = -2.0 + m.swings * 1.7;
+  const axeAng = mix(axeBase, axeBase + 2.2, 1 - axeSw);
+  if (rushing) drawAxeAt(c, p.x + 22, p.y - 100, axeAng, true, 1.0);
+
   sprite(c, art, img, p.x + dx, p.y + dy, DICE_H, { rot, sx, sy, face: 1, alpha: m.phase === 'lose' ? 0.9 : 1 });
 
   // 피격 잔열
@@ -775,16 +780,13 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     c.restore();
   }
 
-  // 러시 중 황금도끼
+  // 러시 중 황금도끼 궤적
   if (rushing) {
-    const sw = clamp((0.14 - swingAge) / 0.14, 0, 1);
-    const a0 = -2.0 + m.swings * 1.7;
-    const ang = mix(a0, a0 + 2.2, 1 - sw);
-    drawAxeAt(c, p.x + 26, p.y - 96, ang, true, 1.15);
+    const sw = axeSw;
     if (swinging && sw > 0) {
       c.save();
-      c.translate(p.x + 34, p.y - 96);
-      c.rotate(ang);
+      c.translate(p.x + 30, p.y - 96);
+      c.rotate(axeAng);
       c.globalCompositeOperation = 'lighter';
       c.lineCap = 'round';
       c.beginPath();
