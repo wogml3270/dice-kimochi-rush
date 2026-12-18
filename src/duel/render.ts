@@ -454,9 +454,7 @@ function ensureDeck(): HTMLCanvasElement | null {
   return deck;
 }
 
-function drawDynamicBackdrop(c: Ctx, m: DuelModel, reduced: boolean) {
-  const t = m.clock;
-
+function drawDynamicBackdrop(c: Ctx, t: number, reduced: boolean) {
   // Ocean shimmer
   c.save();
   c.beginPath();
@@ -1515,6 +1513,8 @@ function drawPopups(c: Ctx, m: DuelModel, reduced: boolean) {
   for (const p of m.popups) {
     const age = m.clock - p.at;
     if (age < 0 || age > p.life) continue;
+    // 설정: 데미지 숫자 팝업 OFF — 수치 팝업만 숨기고 대사·연출은 그대로 둔다
+    if (!m.settings.damageNumbers && /^(−|기모찌 \+|잭팟! \+|\+)/.test(p.text)) continue;
     const prog = age / p.life;
     const pop = age < 0.09 ? 0.66 + (age / 0.09) * 0.5 : 1.16 - prog * 0.1;
     const rise = reduced ? 0 : age * 30;
@@ -1563,6 +1563,15 @@ function drawRushOverlay(c: Ctx, m: DuelModel) {
 }
 
 // ───────────────────────────── main draw ─────────────────────────────
+
+/** 설정(화면 흔들림)과 모션 감소 옵션을 반영한 카메라 셰이크 세기 */
+export function shakeLevel(
+  m: Pick<DuelModel, 'shake' | 'settings'>,
+  reduced: boolean,
+): number {
+  if (reduced || !m.settings.screenShake) return 0;
+  return m.shake;
+}
 
 export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: number, reduced: boolean) {
   const k = Math.max(0.0001, height / SIZE);
@@ -1636,11 +1645,12 @@ export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: 
   const bg = ensureDeck();
   if (bg) c.drawImage(bg, 0, 0, SIZE, SIZE);
   else paintShip(c);
-  drawDynamicBackdrop(c, m, reduced);
+  drawDynamicBackdrop(c, m.clock, reduced);
 
-  const sh = reduced ? 0 : m.shake;
+  // 설정: 화면 흔들림 ON/OFF
+  const sh = shakeLevel(m, reduced);
   // 러시 중에는 연타에 맞춰 미세 진동이 계속 살아 있다
-  const rushJitter = !reduced && m.rushing ? 1.3 + Math.min(2.4, m.swings * 0.035) : 0;
+  const rushJitter = !reduced && m.settings.screenShake && m.rushing ? 1.3 + Math.min(2.4, m.swings * 0.035) : 0;
   c.save();
   c.translate(
     Math.sin(m.clock * 71) * sh * 0.9 + Math.sin(m.clock * 143) * rushJitter,
@@ -1689,6 +1699,116 @@ export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: 
     c.fillStyle = vg;
     c.fillRect(0, 0, SIZE, SIZE);
   }
+}
+
+// ───────────────────────────── 로비 쇼케이스 ─────────────────────────────
+
+export interface LobbyScene {
+  /** 미리 입어 볼 황금갑옷 티어 0~3 */
+  tier: number;
+  clock: number;
+  reduced: boolean;
+}
+
+/**
+ * 로비 중앙 쇼케이스 — 그란 테소로 VIP룸 배경 위에 다이스를 가운데 놓고
+ * 16프레임 아이들 시트로 숨 쉬듯 서 있게 그린다. 해금한 황금갑옷 티어를 미리 입혀 본다.
+ */
+export function drawLobby(c: Ctx, art: Art, scene: LobbyScene, width: number, height: number) {
+  const t = scene.clock;
+  // 배경(VIP룸)은 화면을 꽉 채우도록 cover-fit 하되 바닥 쪽을 남기도록 맞춘다
+  const k = Math.max(0.0001, Math.max(width / SIZE, height / SIZE));
+  const ox = (width - SIZE * k) / 2;
+  const oy = Math.min(0, height - 444 * k);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'source-over';
+  c.fillStyle = '#0b0911';
+  c.fillRect(0, 0, width, height);
+
+  const bg = ensureDeck();
+  c.setTransform(k, 0, 0, k, ox, oy);
+  if (bg) c.drawImage(bg, 0, 0, SIZE, SIZE);
+  else paintShip(c);
+  drawDynamicBackdrop(c, t, scene.reduced);
+
+  // 다이스는 캔버스 픽셀 좌표로 화면 가운데 아래에 세운다
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const cx = width / 2;
+  const diceH = Math.max(96, Math.min(height * 0.74, width * 0.5, 250));
+  const feetY = height * (width < 520 ? 0.865 : 0.9);
+  const headY = feetY - diceH;
+
+  // 무대 조명
+  const spot = c.createRadialGradient(cx, feetY - diceH * 0.45, diceH * 0.1, cx, feetY - diceH * 0.45, diceH * 0.95);
+  spot.addColorStop(0, 'rgba(255,214,150,0.18)');
+  spot.addColorStop(1, 'rgba(255,150,90,0)');
+  c.fillStyle = spot;
+  c.fillRect(0, 0, width, height);
+
+  const tier = Math.max(0, Math.min(3, Math.round(scene.tier)));
+  drawShadow(c, cx, feetY + diceH * 0.02, diceH * 0.4);
+
+  // 황금갑옷 티어별 아우라 — 단계가 높을수록 밝고 넓게 빛난다
+  if (tier > 0) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * (2.2 + tier * 0.5));
+    const rad = diceH * (0.42 + tier * 0.06) + pulse * 6;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(cx, feetY - diceH * 0.48, diceH * 0.05, cx, feetY - diceH * 0.48, rad);
+    g.addColorStop(0, rgba('gold', 0.12 + tier * 0.06));
+    g.addColorStop(0.6, rgba('gold', 0.05 + tier * 0.03));
+    g.addColorStop(1, rgba('gold', 0));
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(cx, feetY - diceH * 0.48, rad, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+    if (!scene.reduced) {
+      const count = tier * 4;
+      for (let i = 0; i < count; i++) {
+        const a = t * (1.1 + tier * 0.25) + (i * Math.PI * 2) / count;
+        const rr = diceH * (0.3 + (i % 3) * 0.07);
+        const sx = cx + Math.cos(a) * rr;
+        const sy = feetY - diceH * 0.58 + Math.sin(a) * rr * 0.7 - ((t * 14 + i * 11) % 26);
+        star(c, sx, sy, 4, 4 + (i % 2) * 2.5, 1.6, rgba(i % 2 ? 'gold' : 'white', 0.45 + 0.35 * Math.sin(t * 3 + i)), a);
+      }
+    }
+  }
+
+  // 숨 쉬는 아이들 애니메이션 (16프레임 시트 + 미세한 호흡 스케일)
+  const prefix = tier > 0 ? 'dice-armor' : 'dice-base';
+  const frame = idleFrame(t, 8);
+  const breathe = scene.reduced ? 0 : Math.sin(t * 1.9) * 0.014;
+  const bob = scene.reduced ? 0 : Math.sin(t * 1.9) * 1.8;
+  sheetFrame(c, art, prefix + '-idle', frame, cx, feetY + bob, diceH, {
+    sx: 1 + breathe * 0.4,
+    sy: 1 + breathe,
+  });
+
+  // 황금갑옷 광택 스윕
+  if (tier > 0 && !scene.reduced) {
+    const glint = (t * 0.45) % 1;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = (0.28 + tier * 0.05) * (1 - glint);
+    ellipse(c, cx - diceH * 0.09 + glint * diceH * 0.35, headY + diceH * 0.15 + glint * diceH * 0.2, 5, 17, rgba('gold', 0.95));
+    c.restore();
+  }
+
+  // 바닥의 둥근 무대 링
+  c.save();
+  c.strokeStyle = rgba('gold', 0.32 + tier * 0.06);
+  c.lineWidth = 1.6;
+  c.beginPath();
+  c.ellipse(cx, feetY + diceH * 0.01, diceH * 0.47 + tier * 3, diceH * 0.13 + tier, 0, 0, Math.PI * 2);
+  c.stroke();
+  c.strokeStyle = rgba('gold', 0.16);
+  c.lineWidth = 1;
+  c.beginPath();
+  c.ellipse(cx, feetY + diceH * 0.01, diceH * 0.56 + tier * 4, diceH * 0.16 + tier, 0, 0, Math.PI * 2);
+  c.stroke();
+  c.restore();
 }
 
 /** 검증용: 시트의 16프레임을 셀 경계·발 기준선과 함께 그린다 (?frames=이름) */

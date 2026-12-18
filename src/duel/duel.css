@@ -991,3 +991,803 @@
   .du-rush-fab__text small { font-size: 8.5px; }
   .du-rush-fab__text kbd { font-size: 8.5px; padding: 0 3px; }
 }
+
+/* ═════════════ 2026-12-18 개편: 풀스크린 로비 · 영구 강화 · 도감 · 가이드 모달 ═════════════ */
+
+/* ── 풀스크린 로비 ── */
+.duel--lobby {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: radial-gradient(ellipse at 50% 0%, #3a2440 0, #1a1222 48%, #0a0810 100%);
+}
+.lobby {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--du-text);
+  font-variant-numeric: tabular-nums;
+}
+.lobby__head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: max(9px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 7px max(14px, env(safe-area-inset-left));
+  border-bottom: 1px solid #3c2a3a;
+  background: linear-gradient(180deg, #1f1428f2, #140e1be6);
+}
+.lobby__brand { min-width: 0; margin-right: auto; }
+.lobby__brand .du-kicker { font-size: 8.5px; letter-spacing: 0.2em; }
+.lobby__brand h1 {
+  margin: 1px 0 0;
+  font-size: clamp(19px, 3vw, 28px);
+  line-height: 1.02;
+  letter-spacing: -0.05em;
+  color: #fff0dc;
+}
+.lobby__stats { display: flex; align-items: center; gap: 6px; }
+.lobby__chip {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid #8a6a2f;
+  background: linear-gradient(180deg, #35290f, #1d1509);
+  color: #ffe8b0;
+  white-space: nowrap;
+}
+.lobby__chip span { font-size: 13px; }
+.lobby__chip b { font-size: 17px; color: #ffd76a; line-height: 1; }
+.lobby__chip em { font-style: normal; font-size: 8.5px; color: #c9ae7c; letter-spacing: 0.02em; }
+.lobby__best {
+  display: grid;
+  gap: 0;
+  padding: 2px 9px;
+  border-radius: 8px;
+  border: 1px solid #5a4050;
+  background: #1c1424;
+  font-size: 9px;
+  color: #c9b3a6;
+  text-align: right;
+  white-space: nowrap;
+}
+.lobby__best span { font-size: 7.5px; letter-spacing: 0.12em; color: #a58d9b; }
+.lobby__best b { font-size: 11px; color: #ffe7c6; line-height: 1.15; }
+.lobby__best em { font-style: normal; font-size: 9px; color: #f2c261; }
+.lobby__tools { display: flex; gap: 5px; flex-shrink: 0; }
+.lobby__tool {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  min-height: 34px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid #7a5a3a;
+  background: linear-gradient(180deg, #33221e, #1c1218);
+  color: #ffe3b8;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lobby__tool--gear { font-size: 14px; padding: 0 8px; }
+.lobby__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px max(14px, env(safe-area-inset-right)) 14px max(14px, env(safe-area-inset-left));
+  -webkit-overflow-scrolling: touch;
+}
+.lobby-tab { width: min(920px, 100%); margin: 0 auto; display: grid; gap: 10px; align-content: start; }
+.lobby-tab__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lobby-tab__head h2 { margin: 2px 0 3px; font-size: clamp(20px, 3vw, 26px); letter-spacing: -0.04em; color: #ffe7b4; }
+.lobby-tab__lead { margin: 0; font-size: 11px; line-height: 1.45; color: #cbb4a6; }
+.lobby-tab__wallet {
+  display: grid;
+  justify-items: end;
+  gap: 0;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1px solid #8a6a2f;
+  background: linear-gradient(180deg, #35290f, #1d1509);
+  white-space: nowrap;
+}
+.lobby-tab__wallet span { font-size: 9px; color: #c9ae7c; letter-spacing: 0.08em; }
+.lobby-tab__wallet b { font-size: 22px; color: #ffd76a; line-height: 1.05; }
+
+/* ── 출격 탭: 쇼케이스 ── */
+.lobby-tab--sortie { width: min(760px, 100%); gap: 9px; }
+.lobby__showcase {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  max-height: min(46vh, 340px);
+  min-height: 150px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #7a5636;
+  background: #0b0911;
+  box-shadow: 0 12px 34px #000a, inset 0 0 0 1px #ffffff0a;
+}
+.lobby__canvas { display: block; width: 100%; height: 100%; }
+.lobby__showcase-tag {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: grid;
+  gap: 1px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid #8a6a2f;
+  background: #120c17cc;
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+}
+.lobby__showcase-tag span { font-size: 7.5px; letter-spacing: 0.14em; color: #d8b48f; font-weight: 800; }
+.lobby__showcase-tag b { font-size: 12.5px; color: #ffe08a; }
+.lobby__showcase-change {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid #7a5636;
+  background: #120c17cc;
+  backdrop-filter: blur(3px);
+  color: #ffe3b8;
+  cursor: pointer;
+}
+.lobby__showcase-change:hover { border-color: #ffd76a; }
+
+.lobby-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lobby-mode {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #5a4050;
+  background: linear-gradient(180deg, #241a2b, #171020);
+  color: #d7c0b0;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.lobby-mode b { font-size: 13px; color: #e9d2bd; letter-spacing: -0.01em; }
+.lobby-mode small { font-size: 9.5px; color: #a9949b; line-height: 1.3; }
+.lobby-mode.is-active {
+  border-color: #ffd76a;
+  background: linear-gradient(180deg, #3a2c12, #1e160c);
+  box-shadow: 0 0 0 1px #ffd76a66, 0 0 16px #f2c26133;
+}
+.lobby-mode.is-active b { color: #ffe08a; }
+.lobby-mode.is-locked { opacity: 0.55; cursor: default; }
+.lobby-mode:disabled { cursor: default; }
+
+.lobby-start {
+  display: grid;
+  place-items: center;
+  gap: 1px;
+  width: 100%;
+  min-height: 62px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 2px solid #fff3c0;
+  background: linear-gradient(180deg, #ffe58a 0%, #ffc44d 45%, #d98f1f 100%);
+  color: #2a1503;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 0 0 3px rgba(255, 196, 77, 0.25), 0 0 26px rgba(255, 214, 106, 0.55),
+    inset 0 2px 0 rgba(255, 255, 255, 0.7), inset 0 -4px 0 rgba(150, 84, 10, 0.5);
+}
+.lobby-start:hover { filter: brightness(1.05); }
+.lobby-start:active { transform: translateY(1px); }
+.lobby-start__main { font-size: clamp(19px, 2.6vw, 24px); font-weight: 950; letter-spacing: -0.02em; line-height: 1.15; }
+.lobby-start__sub { font-size: 10px; font-weight: 800; color: #4a2a08; }
+.lobby-start__sub kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #3a2308;
+  color: #ffe9a8;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 950;
+}
+
+/* ── 하단 고정 내비게이션 ── */
+.lobby__nav {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px max(8px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  border-top: 1px solid #3c2a3a;
+  background: linear-gradient(180deg, #160f1df2, #0c0812fa);
+}
+.lobby__nav button {
+  display: grid;
+  place-items: center;
+  gap: 1px;
+  min-height: 48px;
+  padding: 4px 2px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #b8a1a8;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lobby__nav button span { font-size: 16px; line-height: 1; }
+.lobby__nav button.is-active {
+  color: #ffe08a;
+  border-color: #8a6a2f;
+  background: linear-gradient(180deg, #3a2c12, #1e160c);
+  box-shadow: 0 0 14px #f2c26133;
+}
+
+/* ── 영구 강화 탭 ── */
+.lobby-upgrade__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid #4b3346;
+  background: #1b1322cc;
+  font-size: 10.5px;
+  color: #cbb4a6;
+}
+.lobby-upgrade__bar b { color: #ffd76a; }
+.lobby-upgrade__confirm { display: flex; gap: 6px; }
+.lobby-upgrades { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.lobby-upgrade {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a2b, #171020);
+}
+.lobby-upgrade.is-owned { border-color: #8a6a2f; background: linear-gradient(180deg, #2e2414, #19120d); }
+.lobby-upgrade.is-max { border-color: #ffd76a; box-shadow: inset 0 0 20px #f2c2611c; }
+.lobby-upgrade__emoji {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: #2c2030;
+  border: 1px solid #5a4050;
+  font-size: 19px;
+}
+.lobby-upgrade.is-owned .lobby-upgrade__emoji { background: radial-gradient(circle at 40% 30%, #ffe8a8, #8a621e); border-color: #ffe08a; }
+.lobby-upgrade__body { display: grid; gap: 2px; min-width: 0; }
+.lobby-upgrade__title { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.lobby-upgrade__title b { font-size: 13.5px; color: #ffe9c6; }
+.lobby-upgrade__title em { font-style: normal; font-size: 10px; font-weight: 900; color: #ffd76a; }
+.lobby-upgrade__body p { margin: 0; font-size: 10.5px; line-height: 1.4; color: #c2ab9e; }
+.lobby-upgrade__pips { display: flex; gap: 3px; margin-top: 2px; }
+.lobby-upgrade__pips i { width: 18px; height: 5px; border-radius: 3px; background: #3a2a36; }
+.lobby-upgrade__pips i.is-on { background: linear-gradient(90deg, #d9a23e, #ffe08a); box-shadow: 0 0 6px #f2c26188; }
+.lobby-upgrade__side { display: grid; gap: 4px; justify-items: end; text-align: right; }
+.lobby-upgrade__cost { font-style: normal; font-size: 12px; font-weight: 950; color: #ffd76a; white-space: nowrap; }
+.lobby-upgrade__side button {
+  font: inherit;
+  min-width: 76px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid #ffd76a;
+  background: linear-gradient(180deg, #f2c261, #c98f2c);
+  color: #241505;
+  font-size: 12px;
+  font-weight: 950;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lobby-upgrade__side button:disabled {
+  border-color: #6a5a40;
+  background: #2a2418;
+  color: #b7a98e;
+  cursor: default;
+  opacity: 0.75;
+}
+.lobby-upgrade__max { font-size: 13px; font-weight: 950; color: #ffe08a; letter-spacing: 0.06em; }
+
+/* 공용 버튼 */
+.lobby-ghost {
+  font: inherit;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid #6a5228;
+  background: #241a10;
+  color: #e8cf9c;
+  font-weight: 800;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lobby-ghost:disabled { opacity: 0.45; cursor: default; }
+.lobby-ghost--danger { border-color: #7b3040; background: #2a1219; color: #ffc7cd; }
+.lobby-danger {
+  font: inherit;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid #ff8090;
+  background: linear-gradient(180deg, #c23a4e, #7a1f2e);
+  color: #fff0f0;
+  font-weight: 900;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* ── 인벤·도감 탭 ── */
+.lobby-sec { display: grid; gap: 6px; }
+.lobby-sec__title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lobby-sec__title h3 { margin: 0; font-size: 12.5px; color: #ffd98f; letter-spacing: -0.01em; }
+.lobby-sec__title span { font-size: 9.5px; color: #a9949b; }
+.lobby-armors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.lobby-armor {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 4px 6px;
+  border-radius: 10px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a2b, #171020);
+  color: #cbb3a6;
+  font: inherit;
+  cursor: pointer;
+  position: relative;
+  min-width: 0;
+}
+.lobby-armor__icon { height: 40px; display: grid; place-items: center; font-size: 22px; }
+.lobby-armor b { font-size: 10.5px; color: #e9d2bd; text-align: center; line-height: 1.2; }
+.lobby-armor em { font-style: normal; font-size: 8.5px; color: #a9949b; text-align: center; line-height: 1.2; }
+.lobby-armor.is-selected {
+  border-color: #ffd76a;
+  background: linear-gradient(180deg, #3a2c12, #1e160c);
+  box-shadow: 0 0 0 1px #ffd76a66, 0 0 16px #f2c26133;
+}
+.lobby-armor.is-selected b { color: #ffe08a; }
+.lobby-armor.is-locked { opacity: 0.5; cursor: default; }
+.lobby-armor__pick {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-style: normal;
+  font-size: 7.5px;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #ffd76a;
+  color: #241505;
+}
+.lobby-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(134px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lobby-item {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  min-height: 86px;
+  padding: 8px 5px 6px;
+  border-radius: 9px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a2b, #171020);
+  text-align: center;
+  min-width: 0;
+}
+.lobby-item b { font-size: 10px; color: #ffe6bd; line-height: 1.2; word-break: keep-all; }
+.lobby-item em { font-style: normal; font-size: 8.5px; color: #b79d90; line-height: 1.25; }
+.lobby-item--gold.is-owned { border-color: #8a6a2f; background: linear-gradient(180deg, #35280f, #1d150c); }
+.lobby-item--pink.is-owned { border-color: #8a3d63; }
+.lobby-item--blue.is-owned { border-color: #2f6f79; }
+.lobby-item--red.is-owned { border-color: #7b3040; }
+.lobby-item--teal.is-owned { border-color: #2f7d75; }
+.lobby-item.is-locked { opacity: 0.55; border-style: dashed; }
+.lobby-item__secret {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #120c17;
+  border: 1px solid #3a2a36;
+  color: #6d5468;
+  font-size: 19px;
+  font-weight: 950;
+}
+.lobby-enemies { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lobby-enemy {
+  --enemy-accent: #f2c261;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 5px 7px;
+  border-radius: 10px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a2b, #171020);
+  text-align: center;
+  min-width: 0;
+  overflow: hidden;
+}
+.lobby-enemy.is-met { border-color: var(--enemy-accent); box-shadow: inset 0 0 18px color-mix(in srgb, var(--enemy-accent) 18%, transparent); }
+.lobby-enemy__sprite {
+  width: 74px;
+  height: 74px;
+  border-radius: 8px;
+  background-color: #120c17;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: 400% 400%;
+  image-rendering: pixelated;
+  border: 1px solid #3a2a36;
+  position: relative;
+}
+.lobby-enemy.is-locked .lobby-enemy__sprite { background-image: none; }
+.lobby-enemy.is-locked .lobby-enemy__sprite::after {
+  content: '?';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 30px;
+  font-weight: 950;
+  color: #584260;
+}
+.lobby-enemy b { font-size: 11px; color: #ffe6bd; }
+.lobby-enemy em { font-style: normal; font-size: 8.5px; color: #a9949b; }
+.lobby-enemy__stamp {
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid #5a4050;
+  color: #b9a394;
+}
+.lobby-enemy__stamp.is-beaten { border-color: #ffd76a; color: #ffe08a; background: #f2c2611a; }
+
+/* ── 설정 패널 ── */
+.lobby-settings { display: grid; gap: 7px; }
+.lobby-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a29, #171020);
+}
+.lobby-settings__label { display: grid; gap: 1px; min-width: 130px; flex: 1 1 150px; }
+.lobby-settings__label b { font-size: 12.5px; color: #ffe9c6; }
+.lobby-settings__label span { font-size: 9.5px; color: #a9949b; line-height: 1.3; }
+.lobby-settings__slider { display: flex; align-items: center; gap: 8px; flex: 0 1 210px; min-width: 160px; }
+.lobby-settings__slider input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  accent-color: #f2c261;
+  cursor: pointer;
+}
+.lobby-settings__slider em { font-style: normal; width: 36px; text-align: right; font-size: 11px; font-weight: 900; color: #ffd76a; }
+.lobby-toggle {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 950;
+  min-width: 64px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #5a4050;
+  background: #1c1424;
+  color: #9a848f;
+  cursor: pointer;
+  letter-spacing: 0.06em;
+}
+.lobby-toggle.is-on {
+  border-color: #ffd76a;
+  background: linear-gradient(180deg, #f2c261, #c98f2c);
+  color: #241505;
+  box-shadow: 0 0 12px #f2c26144;
+}
+.lobby-settings__danger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid #7b3040;
+  background: linear-gradient(180deg, #2a1219, #170b10);
+}
+.lobby-settings__danger b { display: block; font-size: 12px; color: #ffc7cd; }
+.lobby-settings__danger span { display: block; font-size: 9.5px; color: #b9909a; line-height: 1.35; }
+.lobby-settings__confirm { display: flex; gap: 6px; }
+
+/* ── 모달 (가이드 · 전투 중 설정) ── */
+.du-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 35%, #1b1020ee, #05040af5);
+  backdrop-filter: blur(4px);
+}
+.du-modal__box {
+  width: min(640px, 100%);
+  max-height: min(88dvh, 760px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid #b08a3a;
+  background: linear-gradient(180deg, #2c2114f7, #150f18fb);
+  box-shadow: 0 18px 60px #000d;
+  color: #f6e2cc;
+  overflow: hidden;
+}
+.du-modal__box--settings { width: min(560px, 100%); }
+.du-modal__head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 9px;
+  border-bottom: 1px solid #5a4030;
+}
+.du-modal__head h2 { margin: 2px 0 0; font-size: clamp(19px, 3vw, 24px); color: #ffe7b4; letter-spacing: -0.03em; }
+.du-modal__close {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid #6b4b52;
+  background: #241a24;
+  color: #ffe3c4;
+  font-size: 15px;
+  cursor: pointer;
+}
+.du-modal__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 11px 14px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.du-modal__foot {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 9px 14px max(11px, env(safe-area-inset-bottom));
+  border-top: 1px solid #5a4030;
+}
+.du-modal__foot .du-primary { margin: 0; min-width: 120px; min-height: 42px; padding: 0 18px; font-size: 13px; }
+.du-guide { display: grid; gap: 0; }
+.du-guide__sec { display: grid; gap: 5px; }
+.du-guide__sec h3 { margin: 0; font-size: 13px; color: #ffd98f; letter-spacing: -0.01em; }
+.du-guide__sec ul { margin: 0; padding-left: 16px; display: grid; gap: 4px; font-size: 12px; line-height: 1.55; color: #e3cdbb; }
+.du-guide__sec kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid #5a4050;
+  background: #120c17;
+  color: #ffe1b0;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.du-guide__keys { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.du-guide__keys th {
+  width: 104px;
+  text-align: left;
+  padding: 5px 8px 5px 0;
+  color: #ffd98f;
+  font-size: 10.5px;
+  white-space: nowrap;
+  vertical-align: top;
+  border-bottom: 1px solid #3c2a3a;
+}
+.du-guide__keys td { padding: 5px 0; color: #e3cdbb; line-height: 1.5; border-bottom: 1px solid #3c2a3a; }
+.du-guide__keys tr:last-child th,
+.du-guide__keys tr:last-child td { border-bottom: 0; }
+
+/* ── 결과 카드: 획득 칩 · 버튼 ── */
+.du-card__chips {
+  margin: 0;
+  padding: 5px 8px;
+  text-align: center;
+  font-size: 11.5px !important;
+  color: #ffe3a6 !important;
+  border-radius: 7px;
+  border: 1px solid #8a6a2f;
+  background: #f2c2611a;
+}
+.du-card__chips b { font-size: 16px; color: #ffd76a; }
+.du-card__actions { display: flex; gap: 7px; }
+.du-card__actions .du-primary { flex: 1; margin: 0; }
+.du-card__actions .du-ghost { flex: 0 0 auto; min-height: 44px; padding: 0 15px; font-size: 12.5px; }
+
+/* ── 전투 화면: 군더더기 제거 후 깔끔한 2열(상태 + 무대) ── */
+.duel--battle .duel__shell { width: min(100%, 560px); }
+.duel--battle .du-body { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.duel--battle .du-rail--player .du-items--grid {
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 5px;
+}
+.duel--battle .du-rail--player .du-panel--items { padding: 7px; }
+
+@media (min-width: 900px) {
+  .duel--battle { padding: 14px 20px; }
+  .duel--battle .duel__shell { width: min(1120px, 100%); }
+}
+@container (min-width: 900px) {
+  .duel--battle .du-body {
+    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-areas: 'player main';
+    align-items: start;
+  }
+  .duel--battle .du-rail--player { grid-area: player; }
+  .duel--battle .du-main { grid-area: main; }
+  .duel--battle .du-stage { aspect-ratio: 16 / 9; min-height: 0; }
+  .duel--battle .du-controls { max-width: 520px; }
+  .duel--battle .du-call { max-width: 520px; width: 100%; margin: 0 auto; justify-content: center; }
+}
+
+/* 모바일 가로(844×390 등): 상태 왼쪽 · 무대/조작 오른쪽 — 한 화면 유지 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .duel--battle .duel__shell { width: 100%; }
+  .duel--battle .du-head { flex-wrap: nowrap; }
+  .duel--battle .du-head__brand { flex: 1 1 auto; }
+  .duel--battle .du-head__tools { margin-left: 0; }
+  .duel--battle .du-body {
+    grid-template-columns: 158px minmax(0, 1fr);
+    grid-template-areas: 'player main';
+    gap: 6px;
+    align-items: stretch;
+    min-height: 0;
+  }
+  .duel--battle .du-rail--player { grid-area: player; gap: 4px; }
+  .duel--battle .du-main {
+    grid-area: main;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 126px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'boss boss'
+      'stage ctl'
+      'call call';
+    gap: 4px;
+    min-height: 0;
+  }
+  .duel--battle .du-boss { grid-area: boss; }
+  .duel--battle .du-stage { grid-area: stage; aspect-ratio: auto; height: 100%; min-height: 0; }
+  .duel--battle .du-call { grid-area: call; min-height: 22px; padding: 2px 7px; font-size: 10.5px; }
+  .duel--battle .du-controls { grid-area: ctl; grid-template-columns: 1fr; gap: 4px; width: 100%; max-width: none; }
+  .duel--battle .du-items--grid { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 3px; }
+}
+
+/* 소형 폰(≤380): 헤더 2줄로 접고 군더더기 줄임 */
+@media (max-width: 380px) {
+  .lobby__head {
+    padding: max(6px, env(safe-area-inset-top)) 8px 5px;
+    gap: 5px;
+  }
+  .lobby__brand h1 { font-size: 18px; }
+  .lobby__brand .du-kicker { display: none; }
+  .lobby__chip { padding: 2px 6px; gap: 4px; }
+  .lobby__chip b { font-size: 14px; }
+  .lobby__chip em { display: none; }
+  .lobby__best { padding: 2px 6px; }
+  .lobby__best span { display: none; }
+  .lobby__best b { font-size: 10px; }
+  .lobby__tool { min-height: 28px; font-size: 9.5px; padding: 0 6px; }
+  .lobby__tool--gear { font-size: 12px; }
+  .lobby__body { padding: 8px 8px 10px; }
+  .lobby__nav button { min-height: 42px; font-size: 10px; }
+  .lobby__nav button span { font-size: 14px; }
+  .lobby-modes { gap: 5px; }
+  .lobby-mode { padding: 6px 7px; }
+  .lobby-mode b { font-size: 11.5px; }
+  .lobby-mode small { font-size: 8.5px; }
+  .lobby-start { min-height: 52px; }
+  .lobby-start__main { font-size: 18px; }
+  .lobby-upgrade { padding: 7px 8px; gap: 7px; }
+  .lobby-upgrade__emoji { width: 30px; height: 30px; font-size: 15px; }
+  .lobby-upgrade__title b { font-size: 12px; }
+  .lobby-upgrade__body p { font-size: 9.5px; }
+  .lobby-upgrade__side button { min-width: 58px; min-height: 30px; font-size: 10.5px; padding: 0 6px; }
+  .lobby-upgrade__cost { font-size: 10.5px; }
+  .lobby-armors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lobby-enemies { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lobby-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .duel--battle .du-head { flex-wrap: wrap; row-gap: 3px; }
+  .duel--battle .du-head__brand { flex: 1 1 100%; }
+  .duel--battle .du-head__wallet { margin-left: 0; }
+  .duel--battle .du-head__tools { margin-left: auto; }
+}
+
+/* 로비 가로(낮은 화면): 쇼케이스 왼쪽 · 모드/시작 오른쪽 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .lobby__head {
+    padding: max(5px, env(safe-area-inset-top)) 10px 4px;
+    gap: 6px;
+  }
+  .lobby__brand .du-kicker { display: none; }
+  .lobby__brand h1 { font-size: 18px; }
+  .lobby__chip { padding: 2px 7px; }
+  .lobby__chip b { font-size: 14px; }
+  .lobby__best { padding: 2px 7px; }
+  .lobby__tool { min-height: 28px; font-size: 10px; padding: 0 7px; }
+  .lobby__body { padding: 7px 10px 8px; }
+  .lobby__nav { padding: 3px 8px max(4px, env(safe-area-inset-bottom)); }
+  .lobby__nav button { min-height: 34px; font-size: 10px; grid-auto-flow: column; gap: 5px; }
+  .lobby__nav button span { font-size: 13px; }
+  .lobby-tab--sortie {
+    width: min(920px, 100%);
+    grid-template-columns: minmax(0, 1fr) 230px;
+    grid-template-areas:
+      'show modes'
+      'show start';
+    grid-template-rows: auto 1fr;
+    align-items: stretch;
+    gap: 7px;
+  }
+  .lobby__showcase { grid-area: show; aspect-ratio: auto; height: 100%; max-height: none; min-height: 160px; }
+  .lobby-modes { grid-area: modes; grid-template-columns: 1fr; align-content: start; }
+  .lobby-start { grid-area: start; align-self: end; min-height: 50px; }
+}
+
+/* 와이드 화면에서 로비 헤더·내비 콘텐츠를 가운데 정렬 */
+@media (min-width: 1000px) {
+  .lobby__head {
+    padding-left: max(14px, calc((100% - 1000px) / 2));
+    padding-right: max(14px, calc((100% - 1000px) / 2));
+  }
+  .lobby__nav {
+    padding-left: max(8px, calc((100% - 920px) / 2));
+    padding-right: max(8px, calc((100% - 920px) / 2));
+  }
+}
+
+/* 큐가 없을 때도 자리를 지켜 전투 중 레이아웃이 흔들리지 않게 한다 */
+.du-call.is-empty { visibility: hidden; }

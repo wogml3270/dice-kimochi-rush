@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DuelModel, RULES, STAGES } from '../src/duel/model';
-import { drawDuel, type Art } from '../src/duel/render';
+import { drawDuel, drawLobby, type Art } from '../src/duel/render';
 
 /** 캔버스 2D 컨텍스트 목 — 그리기 호출이 예외 없이 끝나는지 확인한다. */
 function mockCtx(): { ctx: CanvasRenderingContext2D; calls: string[] } {
@@ -157,5 +157,91 @@ describe('무대 렌더링', () => {
     m.haki = 0;
     m.pressGuard();
     expect(() => drawDuel(ctx, m, art(), 480, 480, true)).not.toThrow();
+  });
+});
+
+/** fillText 로 실제 그려진 문자열을 모아 두는 목 */
+function textCtx(): { ctx: CanvasRenderingContext2D; texts: string[] } {
+  const texts: string[] = [];
+  const gradient = { addColorStop: () => {} };
+  const target: Record<string, unknown> = {
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    lineWidth: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    font: '',
+    textAlign: 'start',
+    textBaseline: 'alphabetic',
+    imageSmoothingEnabled: true,
+    createLinearGradient: () => gradient,
+    createRadialGradient: () => gradient,
+    measureText: () => ({ width: 12 }),
+    save: () => {},
+    restore: () => {},
+    translate: () => {},
+    rotate: () => {},
+    scale: () => {},
+    setTransform: () => {},
+    beginPath: () => {},
+    closePath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    arc: () => {},
+    ellipse: () => {},
+    arcTo: () => {},
+    rect: () => {},
+    fill: () => {},
+    stroke: () => {},
+    clip: () => {},
+    fillRect: () => {},
+    strokeRect: () => {},
+    setLineDash: () => {},
+    drawImage: () => {},
+    quadraticCurveTo: () => {},
+    bezierCurveTo: () => {},
+    clearRect: () => {},
+    fillText: (text: string) => {
+      texts.push(text);
+    },
+    strokeText: () => {},
+  };
+  return { ctx: target as unknown as CanvasRenderingContext2D, texts };
+}
+
+describe('로비 쇼케이스 · 설정 반영 렌더링', () => {
+  it('로비 쇼케이스는 황금갑옷 0~3단계 모두 예외 없이 그린다', () => {
+    for (const tier of [0, 1, 2, 3]) {
+      for (const reduced of [false, true]) {
+        const { ctx, calls } = mockCtx();
+        expect(() => drawLobby(ctx, art(), { tier, clock: 1.2, reduced }, 1280, 640)).not.toThrow();
+        expect(calls).toContain('drawImage:9');
+      }
+    }
+  });
+
+  it('데미지 숫자 팝업 OFF면 −피해·+기모찌 수치만 사라지고 대사 팝업은 남는다', () => {
+    const m = model(0);
+    m.popups = [
+      { x: 240, y: 200, text: '−13', tone: 'red', at: m.clock, size: 18, life: 0.8 },
+      { x: 240, y: 220, text: '기모찌 +21', tone: 'gold', at: m.clock, size: 15, life: 0.8 },
+      { x: 240, y: 240, text: '기모찌~~~!!', tone: 'pink', at: m.clock, size: 19, life: 0.8 },
+    ];
+
+    const on = textCtx();
+    m.setSettings({ damageNumbers: true });
+    drawDuel(on.ctx, m, art(), 480, 480, false);
+    expect(on.texts).toContain('−13');
+    expect(on.texts).toContain('기모찌 +21');
+    expect(on.texts).toContain('기모찌~~~!!');
+
+    const off = textCtx();
+    m.setSettings({ damageNumbers: false });
+    drawDuel(off.ctx, m, art(), 480, 480, false);
+    expect(off.texts).not.toContain('−13');
+    expect(off.texts).not.toContain('기모찌 +21');
+    expect(off.texts).toContain('기모찌~~~!!');
   });
 });

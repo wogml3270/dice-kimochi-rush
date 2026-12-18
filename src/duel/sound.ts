@@ -29,12 +29,17 @@ export const VOICE_POOLS: Record<VoiceGroup, { pool: number[]; cooldown: number 
 
 export class DuelSound {
   private context: AudioContext | null = null;
+  /** 효과음(합성 톤·노이즈) 버스 */
   private gain: GainNode | null = null;
+  /** 아저씨 보이스 전용 버스 — 설정에서 효과음과 따로 조절한다 */
+  private voiceGain: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private voice: AudioBuffer | null = null;
   /** public/assets/audio/kimochi-1~4.mp3 를 디코드해 둔 아저씨 보이스 */
   private moanVoices: AudioBuffer[] = [];
   private enabled = true;
+  private sfxVolume = 1;
+  private voiceVolume = 1;
   private hitPitch = 0;
   private lastVoiceAt: Record<VoiceGroup, number> = { hit: 0, taunt: 0, special: 0 };
   private lastVoiceIndex: Record<VoiceGroup, number> = { hit: -1, taunt: -1, special: -1 };
@@ -48,8 +53,11 @@ export class DuelSound {
       if (!this.context) {
         const ctx = (this.context = new Ctor());
         this.gain = ctx.createGain();
-        this.gain.gain.value = this.enabled ? 0.6 : 0;
+        this.voiceGain = ctx.createGain();
+        this.gain.gain.value = this.enabled ? 0.6 * this.sfxVolume : 0;
+        this.voiceGain.gain.value = this.enabled ? 0.6 * this.voiceVolume : 0;
         this.gain.connect(ctx.destination);
+        this.voiceGain.connect(ctx.destination);
         this.noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.4), ctx.sampleRate);
         const data = this.noise.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -85,9 +93,23 @@ export class DuelSound {
 
   mute(muted: boolean) {
     this.enabled = !muted;
-    if (this.context && this.gain) {
-      this.gain.gain.setTargetAtTime(muted ? 0 : 0.6, this.context.currentTime, 0.015);
-    }
+    this.applyGains(0.015);
+  }
+
+  /** 설정 슬라이더: 효과음·아저씨 보이스 음량을 각각 0~1 로 조절한다. */
+  setVolumes(sfxVolume: number, voiceVolume: number) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number.isFinite(sfxVolume) ? sfxVolume : 1));
+    this.voiceVolume = Math.max(0, Math.min(1, Number.isFinite(voiceVolume) ? voiceVolume : 1));
+    this.applyGains(0.03);
+  }
+
+  private applyGains(smoothing: number) {
+    const ctx = this.context;
+    if (!ctx) return;
+    const sfx = this.enabled ? 0.6 * this.sfxVolume : 0;
+    const voice = this.enabled ? 0.6 * this.voiceVolume : 0;
+    if (this.gain) this.gain.gain.setTargetAtTime(sfx, ctx.currentTime, smoothing);
+    if (this.voiceGain) this.voiceGain.gain.setTargetAtTime(voice, ctx.currentTime, smoothing);
   }
 
   close() {
@@ -95,6 +117,7 @@ export class DuelSound {
     this.activeVoices = [];
     this.context = null;
     this.gain = null;
+    this.voiceGain = null;
     this.noise = null;
     this.moanVoices = [];
   }
@@ -143,7 +166,7 @@ export class DuelSound {
    */
   private moan(group: VoiceGroup = 'hit') {
     const ctx = this.context;
-    const main = this.gain;
+    const main = this.voiceGain ?? this.gain;
     if (!ctx || !main || !this.enabled) return;
     const cfg = VOICE_POOLS[group];
     const now = performance.now();
@@ -198,7 +221,7 @@ export class DuelSound {
     const level = ctx.createGain();
     node.buffer = this.voice;
     level.gain.value = 0.55;
-    node.connect(level).connect(this.gain);
+    node.connect(level).connect(this.voiceGain ?? this.gain);
     node.start(ctx.currentTime + delay);
   }
 
