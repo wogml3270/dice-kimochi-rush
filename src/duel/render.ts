@@ -750,13 +750,13 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   }
 
   if (m.kimochi >= RULES.maxKimochi && !rushing && live) {
-    label(c, 'MAX', p.x, p.y - 224 + Math.sin(t * 5) * 2, rgba('gold', 0.98), 17, 5);
-    // 머리 위에서 금빛 별이 반짝인다
+    // MAX 배지·별은 상단 예고 배너와 겹치지 않도록 다이스 왼쪽 어깨 위에 띄운다
+    label(c, 'MAX', p.x - 94, p.y - 168 + Math.sin(t * 5) * 2, rgba('gold', 0.98), 17, 5);
     if (!reduced) {
       for (let i = 0; i < 4; i++) {
         const a = t * 2.2 + i * 1.57;
-        const sx = p.x + Math.cos(a) * 52;
-        const sy = p.y - 232 + Math.sin(a) * 7;
+        const sx = p.x - 94 + Math.cos(a) * 34;
+        const sy = p.y - 186 + Math.sin(a) * 7;
         star(c, sx, sy, 4, 5 + (i % 2) * 2, 2, rgba('gold', 0.55 + 0.35 * Math.sin(t * 6 + i)), a);
       }
     }
