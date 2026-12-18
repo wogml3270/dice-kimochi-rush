@@ -318,8 +318,8 @@ export default function DevPanel({
 
           <p className="du-dev__note">
             현재 부위 효과: {ARMOR_PARTS.filter(p => isPartEquipped(meta, p.id)).length === 0
-              ? `맨몸 — 필살기 「아이언 피스트 러시」 · 받는 피해 −${reductionPct(1)}%`
-              : `${ARMOR_PARTS.filter(p => isPartEquipped(meta, p.id)).map(p => p.name).join(', ')} — 필살기 「황금도끼 러시」`}
+              ? `맨몸 · 받는 피해 −${reductionPct(1)}%`
+              : `${ARMOR_PARTS.filter(p => isPartEquipped(meta, p.id)).map(p => p.name).join(', ')}`}
           </p>
         </div>
 

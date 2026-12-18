@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ARMOR_PARTS,
-  STAGES,
+  BESTIARY,
   VIP_ITEMS,
   computeArmorStats,
   reductionPct,
@@ -375,7 +375,7 @@ function InventoryTab({
     { label: '최대 체력', value: stats.maxHpBonus > 0 ? `+${stats.maxHpBonus}` : '—', on: stats.maxHpBonus > 0 },
     { label: '도발 쿨타임', value: stats.tauntCooldownMult < 1 ? `−${reductionPct(stats.tauntCooldownMult)}%` : '—', on: stats.tauntCooldownMult < 1 },
     { label: '기모찌 획득', value: stats.kimochiGainMult > 1 ? `+${Math.round((stats.kimochiGainMult - 1) * 100)}%` : '—', on: stats.kimochiGainMult > 1 },
-    { label: '황금도끼 러시 피해', value: stats.rushDamageMult > 1 ? `+${Math.round((stats.rushDamageMult - 1) * 100)}%` : '—', on: stats.rushDamageMult > 1 },
+    { label: '러시 피해', value: stats.rushDamageMult > 1 ? `+${Math.round((stats.rushDamageMult - 1) * 100)}%` : '—', on: stats.rushDamageMult > 1 },
     { label: '패기 소모', value: stats.hakiCostMult < 1 ? `−${reductionPct(stats.hakiCostMult)}%` : '—', on: stats.hakiCostMult < 1 },
     { label: '맨몸 피격 골드', value: stats.nakedGoldBonus > 0 ? `+${stats.nakedGoldBonus}G` : '—', on: stats.nakedGoldBonus > 0 },
   ];
@@ -402,7 +402,7 @@ function InventoryTab({
         <span className="inv-slot__body">
           <em>{part.slot} 슬롯</em>
           <b>{unlocked ? part.name : '???'}</b>
-          <small>{unlocked ? part.badge : '전 스테이지 클리어 뽑기로 해금'}</small>
+          <small>{unlocked ? part.badge : '일반·외해 클리어 뽑기로 해금'}</small>
         </span>
         <i className="inv-slot__state">{!unlocked ? '미보유' : on ? '장착 중 ✓' : '장착'}</i>
       </button>
@@ -416,8 +416,7 @@ function InventoryTab({
           <p className="du-kicker">EQUIPMENT</p>
           <h2>🎒 인벤토리</h2>
           <p className="lobby-tab__lead">
-            슬롯을 눌러 황금갑옷 부위를 장착·해제한다. <b>1부위 이상</b> 장착하면 필살기가 <b>황금도끼 러시</b>로 해금되고,
-            맨몸이면 <b>아이언 피스트</b>가 나간다.
+            슬롯을 눌러 황금갑옷을 장착·해제한다. 황금도끼는 첫 상점 VIP 탭에서 20G로 구매할 수 있다.
           </p>
         </div>
         <div className="lobby-tab__wallet">
@@ -438,11 +437,7 @@ function InventoryTab({
             </div>
           </div>
           <div className="inv__power">
-            {stats.goldenAxe ? (
-              <span className="inv__power-badge is-axe">🪓 필살기: 황금도끼 러시 해금</span>
-            ) : (
-              <span className="inv__power-badge">👊 필살기: 아이언 피스트 (맨몸 전용)</span>
-            )}
+            <span className="inv__power-badge">기본 아이언 피스트 · VIP 무기 황금도끼</span>
             <span className="inv__count">
               장착 {equipped.length}/4 · 해금 {meta.collection.armorParts.length}/4
             </span>
@@ -503,7 +498,7 @@ function CodexModal({ meta, onClose }: { meta: MetaState; onClose: () => void })
             <div className="lobby-sec__title">
               <h3>👑 테소로 황금갑옷 4부위</h3>
               <span>
-                해금 {meta.collection.armorParts.length} / {ARMOR_PARTS.length} · 4스테이지 클리어 뽑기로 해금
+                해금 {meta.collection.armorParts.length} / {ARMOR_PARTS.length} · 일반·외해 클리어 뽑기로 해금
               </span>
             </div>
             <ul className="lobby-parts">
@@ -556,14 +551,14 @@ function CodexModal({ meta, onClose }: { meta: MetaState; onClose: () => void })
 
           <section className="lobby-sec">
             <div className="lobby-sec__title">
-              <h3>🏴‍☠️ 밀짚모자 해적단 도감</h3>
+              <h3>🏴‍☠️ 해적 도감</h3>
               <span>
-                만남 {STAGES.filter(s => meta.collection.metEnemies.includes(s.id)).length} / {STAGES.length} · 격파{' '}
-                {STAGES.filter(s => meta.collection.defeatedEnemies.includes(s.id)).length} / {STAGES.length}
+                만남 {BESTIARY.filter(s => meta.collection.metEnemies.includes(s.id)).length} / {BESTIARY.length} · 격파{' '}
+                {BESTIARY.filter(s => meta.collection.defeatedEnemies.includes(s.id)).length} / {BESTIARY.length}
               </span>
             </div>
             <ul className="lobby-enemies">
-              {STAGES.map(stage => {
+              {BESTIARY.map(stage => {
                 const met = meta.collection.metEnemies.includes(stage.id);
                 const defeated = meta.collection.defeatedEnemies.includes(stage.id);
                 return (
@@ -710,7 +705,7 @@ export default function Lobby({
                     }}
                   >
                     <b>⚔️ 일반 모드</b>
-                    <small>1 ~ 4스테이지 · 밀짚모자 해적단 4인</small>
+                    <small>해적단 4인</small>
                   </button>
                   <button
                     type="button"
@@ -728,7 +723,20 @@ export default function Lobby({
                     }}
                   >
                     <b>{meta.cleared ? '♾️ 무한 모드' : '🔒 무한 모드'}</b>
-                    <small>{meta.cleared ? '4인 순환 · 바퀴마다 강화' : '4스테이지 클리어 후 해금'}</small>
+                    <small>{meta.cleared ? '4인 순환 · 바퀴마다 강화' : '완주 후 해금'}</small>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === 'raid'}
+                    className={'lobby-mode' + (mode === 'raid' ? ' is-active' : '')}
+                    onClick={() => {
+                      onUi?.();
+                      onSelectMode('raid');
+                    }}
+                  >
+                    <b>⚓ 외해 원정</b>
+                    <small>신규 선장 6인</small>
                   </button>
                 </div>
 
@@ -764,8 +772,8 @@ export default function Lobby({
                     <span>현재 장비</span>
                     <b>{armorSummary(equipped)}</b>
                   </div>
-                  <div className={'lobby-sortie__skill' + (equipped.length > 0 ? ' is-axe' : '')}>
-                    {equipped.length > 0 ? '🪓 필살기: 황금도끼 러시 해금' : '👊 필살기: 아이언 피스트 (맨몸 전용)'}
+                  <div className="lobby-sortie__skill">
+                    👊 아이언 피스트 · 🪓 VIP 상점 20G
                   </div>
                   <div className="lobby-sortie__parts">
                     {ARMOR_PARTS.map(part => (
@@ -779,7 +787,7 @@ export default function Lobby({
                 <button type="button" className="lobby-start" onClick={onStart}>
                   <span className="lobby-start__main">게임 시작</span>
                   <span className="lobby-start__sub">
-                    {mode === 'endless' ? '무한 모드 출격' : '일반 모드 · 1스테이지 프랑키'} <kbd>ENTER</kbd>
+                    {mode === 'raid' ? '외해 원정 · 리프' : mode === 'endless' ? '무한 모드 출격' : '일반 모드 · 1스테이지 프랑키'} <kbd>ENTER</kbd>
                   </span>
                 </button>
               </div>

@@ -162,7 +162,7 @@ export const RULES = {
   /** 그란 테소로 샴페인: 스테이지 클리어 회복 / 최대 HP 증가 */
   champagneHeal: 40,
   champagneMaxHp: 15,
-  /** 맨몸 필살기(아이언 피스트) 이름 — 황금갑옷 0부위일 때 황금도끼 대신 나온다 */
+  /** 기본 필살기(아이언 피스트) 이름 — 황금도끼 미보유 시 사용 */
   fistRushName: '아이언 피스트 러시',
   /** 황금갑옷 부위별 강화 최대 레벨 */
   armorPartMaxLevel: 3,
@@ -170,7 +170,7 @@ export const RULES = {
 
 // ───────────────────────────── 로비 영구 진행 · 설정 ─────────────────────────────
 
-export type DuelMode = 'normal' | 'endless';
+export type DuelMode = 'normal' | 'endless' | 'raid';
 
 /** 영구 강화가 실제 런에 넣는 보너스 (로비 upgrades → perksFromMeta) */
 export interface DuelPerks {
@@ -327,7 +327,20 @@ export const ITEMS: ItemDef[] = [
     unique: true,
   },
   {
+    id: 'golden-axe',
+    name: '황금도끼',
+    short: '황금도끼',
+    desc: '구매 즉시 장착. 이번 런 동안 아이언 피스트를 황금도끼 러시로 교체한다.',
+    badge: '러시 피해 +25% · 자동 장착',
+    icon: 'axe',
+    price: 20,
+    tone: 'gold',
+    shop: 'vip',
+    unique: true,
+  },
+  {
     id: 'axe-overload',
+    requires: 'golden-axe',
     name: '황금도끼 과부하',
     short: '도끼 과부하',
     desc: '황금도끼 러시 지속 +1.5초. 타격마다 하트가 터진다.',
@@ -477,7 +490,7 @@ export interface ArmorPartEffects {
   maxHpBonus?: number;
   /** 기모찌 획득 배율 (1.15 = +15%) */
   kimochiGainMult?: number;
-  /** 황금도끼 러시 피해 배율 (1.2 = +20%) */
+  /** 러시 피해 배율 (1.2 = +20%) */
   rushDamageMult?: number;
   /** 패기 소모 배율 (0.85 = −15%) */
   hakiCostMult?: number;
@@ -531,7 +544,7 @@ export const ARMOR_PARTS: ArmorPartDef[] = [
     slot: '팔',
     icon: 'gauntlet',
     desc: '주사위 너클을 감싸는 황금 장갑. 기모찌가 더 빨리 차오르고 러시가 강해진다.',
-    badge: '기모찌 획득 +15% · 황금도끼 러시 피해 +20%',
+    badge: '기모찌 획득 +15% · 러시 피해 +20%',
     effects: { kimochiGainMult: 1.15, rushDamageMult: 1.2 },
     upgradeCosts: [18, 30],
     tone: 'gold',
@@ -573,8 +586,6 @@ export interface ArmorStats {
   rushDamageMult: number;
   hakiCostMult: number;
   nakedGoldBonus: number;
-  /** 1부위 이상 장착 — 황금도끼 러시 해금 */
-  goldenAxe: boolean;
 }
 
 /**
@@ -593,7 +604,6 @@ export function computeArmorStats(
     rushDamageMult: 1,
     hakiCostMult: 1,
     nakedGoldBonus: 0,
-    goldenAxe: false,
   };
   const seen = new Set<ArmorPartId>();
   for (const id of parts) {
@@ -624,7 +634,6 @@ export function computeArmorStats(
       stats.nakedGoldBonus += Math.round(e.nakedGoldBonus * scale);
     }
   }
-  stats.goldenAxe = seen.size > 0;
   return stats;
 }
 
@@ -662,7 +671,7 @@ export interface PatternDef {
 }
 
 export interface StageDef {
-  id: 'franky' | 'sanji' | 'zoro' | 'luffy';
+  id: 'franky' | 'sanji' | 'zoro' | 'luffy' | `raider-${number}`;
   name: string;
   title: string;
   subtitle: string;
@@ -867,6 +876,64 @@ export const STAGES: StageDef[] = [
   },
 ];
 
+function raider(
+  index: number,
+  name: string,
+  title: string,
+  accent: string,
+  kind: AttackKind,
+  move: string,
+  rhythm: number[],
+  hp: number,
+): StageDef {
+  const hits = rhythm.map((at, i): HitDef => ({
+    at,
+    weight: i === rhythm.length - 1 ? 'heavy' : i % 2 ? 'mid' : 'light',
+  }));
+  return {
+    id: `raider-${index}`,
+    sprite: `raider-${index}`,
+    name,
+    title,
+    accent,
+    hp,
+    power: 1 + index * 0.09,
+    firstDelay: 1.25,
+    subtitle: move,
+    idleLines: ['빈틈이 보인다!', '이번엔 피할 수 있을까?'],
+    patterns: [
+      { id: 'opening', name: move, kind, gap: 0.85, hits, line: '마지막 강타에 대비해!' },
+      {
+        id: 'counter',
+        name: title + '의 역습',
+        kind,
+        gap: 1.05,
+        hits: [
+          { at: 0.68 + index * 0.05, weight: 'mid' },
+          { at: 1.62 - index * 0.04, weight: 'heavy' },
+        ],
+        line: '두 번째 공격을 노려!',
+      },
+    ],
+  };
+}
+
+/**
+ * 외해 원정 6전 — 일반 모드와 독립된 신규 선장 6명.
+ * 픽셀 스프라이트(`raider-<n>-idle/attack/hurt.png`)와 1:1로 대응한다.
+ */
+export const RAID: StageDef[] = [
+  raider(0, '리프', '산호검사', '#ff806d', 'slash', '산호 가르기', [1.2], 630),
+  raider(1, '버클', '갑판장', '#e5b54d', 'punch', '닻 내리기', [0.72, 1.55], 780),
+  raider(2, '핀', '파도 사냥꾼', '#4de4dc', 'slash', '삼지창 돌진', [0.9, 1.14, 1.5], 880),
+  raider(3, '녹스', '밤의 파수꾼', '#bc96ff', 'punch', '철퇴 낙하', [0.65, 1.8, 2.03], 1040),
+  raider(4, '시로코', '모래폭풍', '#ffa43e', 'slash', '초승달 난무', [0.84, 1.06, 1.28, 1.85], 1260),
+  raider(5, '브라인', '심해 제독', '#78b4ff', 'slash', '해일의 심판', [0.7, 1.04, 1.71, 1.95, 2.48], 1500),
+];
+
+/** 도감에 표시하는 전체 적 — 밀짚모자 해적단 4인 + 외해 선장 6인 */
+export const BESTIARY: StageDef[] = [...STAGES, ...RAID];
+
 export interface ActiveAttack {
   def: PatternDef;
   elapsed: number;
@@ -972,7 +1039,7 @@ export class DuelModel {
   partLevels: Partial<Record<ArmorPartId, number>> = {};
   /** DEV 무적 토글 — 피해를 0으로 만든다 */
   invincible = false;
-  /** 이번 러시의 스타일 — 황금갑옷 1부위 이상이면 'axe', 맨몸이면 'fist' */
+  /** 이번 러시의 스타일 — 황금도끼를 보유하면 'axe', 미보유 시 'fist' */
   rushStyle: 'axe' | 'fist' = 'axe';
   /** 설정값 — 렌더·사운드가 읽는다 */
   settings: DuelSettings = { ...DEFAULT_SETTINGS };
@@ -1024,6 +1091,10 @@ export class DuelModel {
   lastSwingAt = -10;
   /** 러시 연타 입력 판정 시각 (clock 기준 — 히트스톱으로 멈추지 않는다, DKR-05) */
   lastMashAt = -10;
+  /** 쿨다운 직전에 눌린 연타 입력 1회를 보관 — 쿨다운이 차는 순간 바로 타격한다 */
+  private bufferedSwing = false;
+  /** 같은 시각에 중복으로 들어온 입력을 버리기 위한 마지막 입력 시각 (clock) */
+  private lastPressAt = -10;
   swings = 0;
   lastRushDamage = 0;
 
@@ -1065,13 +1136,18 @@ export class DuelModel {
     this.resetRun(0);
   }
 
+  /** 현재 모드의 상대 목록 — 일반·무한은 밀짚모자 해적단 4인, 외해 원정은 선장 6인 */
+  get lineup(): StageDef[] {
+    return this.mode === 'raid' ? RAID : STAGES;
+  }
+
   get stage(): StageDef {
-    return STAGES[this.stageIndex];
+    return this.lineup[this.stageIndex];
   }
 
   /** 현재 스테이지 번호 (1부터, 무한 모드는 바퀴 수를 이어 합산) */
   get stageNumber(): number {
-    return this.cycle * STAGES.length + this.stageIndex + 1;
+    return this.cycle * this.lineup.length + this.stageIndex + 1;
   }
 
   /** 이번 상대의 최대 체력 — 무한 모드에서 한 바퀴 돌 때마다 35% 단단해진다 */
@@ -1116,9 +1192,9 @@ export class DuelModel {
     return this.equippedParts.length;
   }
 
-  /** 1부위 이상 착용 → 황금도끼 러시 해금. 0부위(맨몸)면 아이언 피스트 러시 */
+  /** VIP 상점에서 황금도끼를 구매했으면 황금도끼 러시, 아니면 아이언 피스트 러시 */
   get hasGoldenAxe(): boolean {
-    return this.equippedParts.length > 0;
+    return this.has('golden-axe');
   }
 
   hasPart(id: ArmorPartId): boolean {
@@ -1204,6 +1280,9 @@ export class DuelModel {
       return true;
     });
     const picked: ItemDef[] = [];
+    // 첫 상점에서 무기 획득 기회를 보장한다.
+    const axe = pool.findIndex(item => item.id === 'golden-axe');
+    if (axe >= 0 && this.shopsOpened === 1) picked.push(pool.splice(axe, 1)[0]);
     while (picked.length < count && pool.length > 0) {
       const i = Math.floor(this.rng() * pool.length) % pool.length;
       picked.push(pool.splice(i, 1)[0]);
@@ -1302,6 +1381,8 @@ export class DuelModel {
     this.rushEndsAt = -1;
     this.lastSwingAt = -10;
     this.lastMashAt = -10;
+    this.bufferedSwing = false;
+    this.lastPressAt = -10;
     this.swings = 0;
     this.lastRushDamage = 0;
     this.popups = [];
@@ -1335,10 +1416,11 @@ export class DuelModel {
     this.nextAttackAt = this.stage.firstDelay;
   }
 
-  /** 1스테이지부터 새 런 (일반/무한 모드) */
+  /** 1스테이지부터 새 런 (일반 / 무한 / 외해 원정) */
   start(mode: DuelMode = 'normal') {
     this.resetRun(0);
     this.mode = mode;
+    this.enemyHp = this.enemyMaxHp;
     this.phase = 'fight';
     // 영구 강화: VIP 시드머니 — 스테이지 1 시작 골드
     this.gold = Math.max(0, Math.round(this.perks.startGold));
@@ -1347,15 +1429,18 @@ export class DuelModel {
     this.addPopup(SPOT.enemy.x, SPOT.enemy.y - 210, this.stage.name + ' 등장!', 'gold', 20, 1.1);
     this.addPopup(SPOT.dice.x, SPOT.dice.y - 200, '테소로 님, 잘 처맞겠습니다!', 'pink', 14, 1.4);
     this.note(
-      (this.mode === 'endless' ? '무한 모드 시작' : '런 시작') + ' — 맨몸으로 ' + this.stage.name + '와 대결',
+      (this.mode === 'endless' ? '무한 모드 시작' : this.mode === 'raid' ? '외해 원정 시작' : '런 시작') +
+        ' — 맨몸으로 ' + this.stage.name + '와 대결',
       'gold',
     );
     this.emitMeta({ type: 'meet', enemy: this.stage.id, stage: this.stageNumber });
   }
 
   /** 테스트·디버그용: 지정한 스테이지부터 */
-  startAt(index: number) {
-    this.resetRun(clamp(index, 0, STAGES.length - 1));
+  startAt(index: number, mode: DuelMode = 'normal') {
+    this.resetRun(0);
+    this.mode = mode;
+    this.stageIndex = clamp(index, 0, this.lineup.length - 1);
     this.beginStage(0);
   }
 
@@ -1390,7 +1475,7 @@ export class DuelModel {
   /** 상점을 닫고 다음 스테이지로 (입력 락 중에는 무시) */
   nextStage() {
     if (this.phase !== 'shop' || this.inputLocked) return;
-    if (this.stageIndex >= STAGES.length - 1) {
+    if (this.stageIndex >= this.lineup.length - 1) {
       if (this.mode === 'endless') {
         // 무한 모드: 루피 다음은 다시 프랑키, 한 바퀴마다 단단해진다
         this.cycle++;
@@ -1430,6 +1515,8 @@ export class DuelModel {
     this.rushEndsAt = -1;
     this.lastSwingAt = -10;
     this.lastMashAt = -10;
+    this.bufferedSwing = false;
+    this.lastPressAt = -10;
     this.swings = 0;
     this.tauntCooldownUntil = -1;
     this.tauntAt = -10;
@@ -1568,17 +1655,17 @@ export class DuelModel {
     return true;
   }
 
-  /** 러시 피해 배율 — 황금 건틀릿(+20%) × 길드 테소로(10G당 +5%) */
+  /** 러시 피해 배율 — 황금도끼(+25%) × 황금 건틀릿(+20%) × 길드 테소로(10G당 +5%) */
   rushDamageMult() {
     const armor = this.armorStats.rushDamageMult;
     const guild = this.has('guild-tesoro') ? 1 + Math.floor(this.gold / 10) * 0.05 : 1;
-    return armor * guild;
+    return armor * guild * (this.hasGoldenAxe ? 1.25 : 1);
   }
 
   /**
    * 필살기 러시 발동 — 기모찌 100%에서만.
-   * 황금갑옷을 1부위 이상 착용했으면 '황금도끼 러시!', 맨몸(0부위)이면 '아이언 피스트 러시!'
-   * (주사위 박치기 피니시)로 갈린다. 맨몸일 때는 도끼·도끼 참격·黄金の斧 보이스가 나오지 않는다.
+   * VIP 상점에서 황금도끼를 구매했으면 '황금도끼 러시!', 아니면 '아이언 피스트 러시!'
+   * (주사위 박치기 피니시)로 갈린다.
    */
   startRush(): boolean {
     if (!this.canRush) return false;
@@ -1593,6 +1680,8 @@ export class DuelModel {
     this.swings = 0;
     this.lastSwingAt = -10;
     this.lastMashAt = -10;
+    this.bufferedSwing = false;
+    this.lastPressAt = -10;
     this.stats.rushes++;
     this.kimochi = 0;
     this.rushGuardUntil = this.time + (this.has('maso-lung') ? RULES.rushGuardTime : 0);
@@ -1619,15 +1708,38 @@ export class DuelModel {
   }
 
   /**
-   * 러시 중 연타. 쿨다운 안의 입력은 무시된다.
-   * DKR-05: 입력 쿨다운은 히트스톱에 멈추지 않는 clock 으로 판정한다.
-   * (히트스톱으로 멈추는 time 으로 판정하면 빠른 연타일수록 입력 간격 중
-   *  히트스톱 몫이 깎여 타격 수가 오히려 줄어드는 역전이 났다)
+   * 러시 중 연타. 쿨다운(75ms)은 히트스톱에 멈추지 않는 clock 을 기준으로 한다 (DKR-05).
+   * 쿨다운 직전에 들어온 입력 1회는 보관했다가 쿨다운이 차는 즉시 타격하고,
+   * 같은 시각에 중복으로 들어온 입력은 버린다 — 30/60/120fps 모두에서 입력 손실이 없다.
    */
   mash(): boolean {
     if (!this.rushing || this.phase !== 'fight') return false;
-    if (this.clock - this.lastMashAt < RULES.rushSwingGap) return false;
-    this.lastMashAt = this.clock;
+    if (this.clock === this.lastPressAt) return false;
+    this.lastPressAt = this.clock;
+    const due = this.lastMashAt + RULES.rushSwingGap;
+    if (this.clock + 1e-8 < due) {
+      this.bufferedSwing = true;
+      return false;
+    }
+    return this.performSwing(this.clock);
+  }
+
+  /** 보관된 연타 입력을 쿨다운 도래 시각에 맞춰 소비한다 (clock 기준) */
+  private flushBufferedSwing() {
+    if (!this.bufferedSwing || !this.rushing) return;
+    const due = this.lastMashAt + RULES.rushSwingGap;
+    if (this.clock + 1e-8 < due) return;
+    // 러시 종료는 게임 시간(time) 기준이므로, 종료 직전 프레임에서 버퍼를 터뜨리지 않는다.
+    if (this.time + 1e-8 >= this.rushEndsAt) {
+      this.bufferedSwing = false;
+      return;
+    }
+    this.performSwing(due);
+  }
+
+  private performSwing(at: number) {
+    this.bufferedSwing = false;
+    this.lastMashAt = at;
     this.lastSwingAt = this.time;
     this.swings++;
     this.stats.swings++;
@@ -1724,29 +1836,40 @@ export class DuelModel {
     this.popups = this.popups.filter(p => this.clock - p.at < p.life);
     this.bursts = this.bursts.filter(b => this.clock - b.at < 1.0);
     if (this.phase !== 'fight') return;
+    // 히트스톱은 게임 시간(time)만 멈추고 입력 쿨다운(clock)은 계속 흘러간다 (DKR-05).
+    // 프레임이 굵어도(30fps) 히트스톱이 과도하게 길어지지 않도록 남은 프레임 시간을 이어서 쓴다.
+    let gameDt = dt;
     if (this.hitstop > 0) {
-      this.hitstop = Math.max(0, this.hitstop - dt);
+      const frozen = Math.min(this.hitstop, dt);
+      this.hitstop = Math.max(0, this.hitstop - frozen);
+      gameDt = dt - frozen;
+    }
+    if (gameDt <= 1e-9) {
+      // 이번 프레임은 전부 히트스톱 — 게임 시간은 멈췄지만 입력 쿨다운(clock)은 흘러가므로
+      // 보관된 연타가 있으면 쿨다운 도래 시각에 맞춰 터뜨린다.
+      if (this.rushing) this.flushBufferedSwing();
       return;
     }
-    this.time += dt;
+    this.time += gameDt;
 
     // 패기 게이지 (타나카 씨의 통과통과 열매 — 소모 −30%)
     if (this.isGuarding()) {
-      this.haki = Math.max(0, this.haki - this.hakiCost(RULES.guardDrain) * dt);
+      this.haki = Math.max(0, this.haki - this.hakiCost(RULES.guardDrain) * gameDt);
       if (this.haki <= 0) this.breakGuard();
     } else if (!this.guardHeld) {
       // 영구 강화: 무장색 숙련 — 패기 게이지 회복 +12%/레벨
-      this.haki = Math.min(100, this.haki + RULES.guardRegen * this.perks.hakiRegenMult * dt);
+      this.haki = Math.min(100, this.haki + RULES.guardRegen * this.perks.hakiRegenMult * gameDt);
     }
 
     if (this.rushing) {
-      if (this.time >= this.rushEndsAt) this.endRush();
+      this.flushBufferedSwing();
+      if (this.rushing && this.time + 1e-8 >= this.rushEndsAt) this.endRush();
       return;
     }
 
     if (this.enemyHp <= 0) return;
     if (this.activeAttack) {
-      this.updateAttack(dt);
+      this.updateAttack(gameDt);
       return;
     }
     if (this.time < this.enemyStaggerUntil) return;
@@ -2008,11 +2131,13 @@ export class DuelModel {
     const useAxe = this.rushStyle === 'axe';
     this.rushing = false;
     this.rushAt = -1;
-    this.rushEndsAt = -1;
+    this.rushEndsAt = this.time;
     this.kimochi = 0;
+    const totalSwings = this.swings;
     this.swings = 0;
+    this.bufferedSwing = false;
     if (!bossAlive) return;
-    const bonus = Math.min(RULES.rushFinisherMaxBonus, this.stats.swings);
+    const bonus = Math.min(RULES.rushFinisherMaxBonus, totalSwings);
     const dmg = Math.max(1, Math.round((RULES.rushFinisher + bonus) * this.rushDamageMult()));
     this.swingsFx.push({ at: this.time, index: 0, angle: 1.7, power: 2.5 });
     this.hitEnemy(dmg, useAxe ? 'finisher' : 'headbutt', 1.7);
@@ -2120,8 +2245,8 @@ export class DuelModel {
       this.note('그란 테소로 샴페인 — HP ' + this.hp + '/' + this.maxHp, 'gold');
     }
 
-    if (this.stageIndex >= STAGES.length - 1 && this.mode !== 'endless') {
-      // 4단계 루피 격파 → 완전 클리어. 자동 루프하지 않고 승리 화면으로.
+    if (this.stageIndex >= this.lineup.length - 1 && this.mode !== 'endless') {
+      // 일반 마지막 상대(루피) 또는 외해 원정 마지막 선장(브라인) 격파 → 완전 클리어. 자동 루프하지 않고 승리 화면으로.
       this.phase = 'win';
       this.rushAt = -1;
       this.rushEndsAt = -1;

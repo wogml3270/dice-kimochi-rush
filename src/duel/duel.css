@@ -1148,7 +1148,7 @@
 }
 .lobby__showcase-change:hover { border-color: #ffd76a; }
 
-.lobby-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lobby-modes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .lobby-mode {
   display: grid;
   gap: 2px;

@@ -81,6 +81,24 @@ export const SPRITE_SHEETS: string[] = [
   'luffy-idle',
   'luffy-attack',
   'luffy-hurt',
+  'raider-0-idle',
+  'raider-0-attack',
+  'raider-0-hurt',
+  'raider-1-idle',
+  'raider-1-attack',
+  'raider-1-hurt',
+  'raider-2-idle',
+  'raider-2-attack',
+  'raider-2-hurt',
+  'raider-3-idle',
+  'raider-3-attack',
+  'raider-3-hurt',
+  'raider-4-idle',
+  'raider-4-attack',
+  'raider-4-hurt',
+  'raider-5-idle',
+  'raider-5-attack',
+  'raider-5-hurt',
 ] as const;
 
 export type SheetName = (typeof SPRITE_SHEETS)[number];export type Art = Partial<Record<SheetName, HTMLImageElement>> & Record<string, HTMLImageElement>;
@@ -567,7 +585,18 @@ function drawDynamicBackdrop(c: Ctx, t: number, reduced: boolean) {
 // ───────────────────────────── fighters ─────────────────────────────
 
 const DICE_H = 248;
-const ENEMY_H: Record<string, number> = { franky: 236, sanji: 252, zoro: 240, luffy: 244 };
+const ENEMY_H: Record<string, number> = {
+  franky: 236,
+  sanji: 252,
+  zoro: 240,
+  luffy: 244,
+  'raider-0': 236,
+  'raider-1': 246,
+  'raider-2': 236,
+  'raider-3': 250,
+  'raider-4': 236,
+  'raider-5': 252,
+};
 const CHEST = { x: SPOT.dice.x + 4, y: SPOT.dice.y - 118 };
 
 /** 16프레임 시트에서 한 프레임을 발 기준으로 그린다 (프레임 간 흔들림 없음) */
@@ -1142,13 +1171,16 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   const h = ENEMY_H[stage.id] ?? 196;
   const prefix = stage.sprite;
 
-  const striking = !!a && a.def.hits.some(hit => strikeWindow(a.elapsed, hit.at) !== null);
   const winding = !!a && a.elapsed < a.def.hits[0].at - 0.1;
   const hurt = m.time < m.enemyHurtUntil;
   const down = m.enemyHp <= 0;
   const stagger = m.staggered;
+  // 적 돌진 연출 — 타격 시각에 가까울수록 다이스 쪽으로 파고들며 몸을 실어 때린다
+  const distance = a ? Math.min(...a.def.hits.map(hit => Math.abs(a.elapsed - hit.at))) : 1;
+  const strike = hurt || down ? 0 : Math.cos(clamp((distance - 0.05) / 0.19, 0, 1) * Math.PI / 2) ** 2;
+  const travel = a?.def.kind === 'giant' ? 0 : 166 * strike;
 
-  drawShadow(c, e.x + 6, e.y + 4, 92);
+  drawShadow(c, e.x + 6 - travel, e.y + 4, 92);
 
   let sheet = prefix + '-idle';
   let frame = idleFrame(t, 7);
@@ -1192,12 +1224,20 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     sx = 1.02;
     dx = 6;
   }
-  if (striking) {
-    dx = -10;
-    sx = 1.02;
+  if (strike > 0.01) {
+    dx = -travel;
+    sx = 1 + strike * 0.12;
+    if (a && !hurt && !down) frame = Math.round(5 + 3 * strike);
   }
 
+  c.save();
+  if (a && !down && !hurt) {
+    c.beginPath();
+    c.rect(e.x + dx - h * 0.555, e.y - h * 1.1, h * 1.01, h * 1.16);
+    c.clip();
+  }
   sheetFrame(c, art, sheet, frame, e.x + dx, e.y + dy, h, { rot, sx, sy, alpha });
+  c.restore();
 
   if (stagger && !down) {
     for (let i = 0; i < 3; i++) {

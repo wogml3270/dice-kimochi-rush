@@ -209,9 +209,11 @@ describe('② 맨몸이면 황금도끼 금지 — 아이언 피스트 / 갑옷 
     expect(src).toContain("this.rushStyle = useAxe ? 'axe' : 'fist';");
   });
 
-  it('황금갑옷 1부위만 착용해도 황금도끼 러시가 해금된다', () => {
+  it('황금갑옷은 무기를 해금하지 않고 구매한 도끼만 러시를 바꾼다', () => {
     for (const part of ARMOR_PART_IDS) {
       const { m, sounds } = make([part]);
+      expect(m.hasGoldenAxe).toBe(false);
+      m.owned['golden-axe'] = 1;
       expect(m.hasGoldenAxe).toBe(true);
       m.kimochi = RULES.maxKimochi;
       expect(m.hint().text).toBe('황금도끼 러시!');
@@ -224,15 +226,15 @@ describe('② 맨몸이면 황금도끼 금지 — 아이언 피스트 / 갑옷 
     }
   });
 
-  it('황금갑옷을 벗으면(장착 해제) 다시 맨몸 필살기로 돌아간다', () => {
+  it('새 런을 시작하면 무기가 초기화된다', () => {
     const { m } = make([]);
-    m.setPerks({ armorParts: ['gauntlet'] });
+    m.owned['golden-axe'] = 1;
     m.enemyHp = 100000; // DKR-05 수정 후 고속 연타 피해가 커져 적이 죽기 전에 러시를 끝내기 위함
     m.kimochi = RULES.maxKimochi;
     m.startRush();
     expect(m.rushStyle).toBe('axe');
     finishRush(m);
-    m.setPerks({ armorParts: [] });
+    m.start();
     m.kimochi = RULES.maxKimochi;
     m.startRush();
     expect(m.rushStyle).toBe('fist');
@@ -258,7 +260,7 @@ describe('⑥ 황금갑옷 4부위 세분화 · 뽑기 · 영구 저장', () => 
   it('4부위 전부 장착 시 실전 수치가 모두 반영된다', () => {
     const { m } = make([...ARMOR_PART_IDS]);
     expect(m.maxHp).toBe(RULES.playerHp + 25);
-    expect(m.armorStats.goldenAxe).toBe(true);
+    expect(m.hasGoldenAxe).toBe(false);
     // 받는 피해 13 × 0.9 × 0.85 = 9.945 → 10
     const a = openPattern(m, 0);
     const before = m.hp;

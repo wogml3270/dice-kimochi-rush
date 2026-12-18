@@ -3,10 +3,11 @@ import {
   ARMOR_PARTS,
   ARMOR_PART_IDS,
   ARMOR_PART_MAP,
+  BESTIARY,
   DuelModel,
   ITEM_MAP,
+  RAID,
   RULES,
-  STAGES,
   runShopHotkey,
   shopHotkey,
   type ArmorPartId,
@@ -91,7 +92,7 @@ function armorLabel(parts: ArmorPartId[] | readonly ArmorPartId[]): string {
 }
 
 function statLine(m: DuelModel) {
-  return `격파 ${m.phase === 'win' ? STAGES.length : m.stageIndex}/${STAGES.length} · 맨몸 피격 ${m.stats.naked}회 · 저스트 패기 ${m.stats.just}회 · 도발 ${m.stats.taunts}회 · 필살기 ${m.stats.rushes}회 · 기모찌 ${m.stats.kimochiEarned}`;
+  return `격파 ${m.mode === 'endless' ? m.runDefeats : (m.phase === 'win' ? m.lineup.length : m.stageIndex) + '/' + m.lineup.length} · 맨몸 피격 ${m.stats.naked}회 · 저스트 패기 ${m.stats.just}회 · 도발 ${m.stats.taunts}회 · 필살기 ${m.stats.rushes}회 · 기모찌 ${m.stats.kimochiEarned}`;
 }
 
 function SettingsModal({
@@ -252,18 +253,33 @@ export default function Duel() {
       m.offers = m.rollOffers(3);
       m.inputLockUntil = -1;
     }
+    if (params.get('bestiary') === 'all') {
+      // 검증용: 도감의 모든 적(해적단 4인 + 외해 선장 6인)을 만남·격파로 채운다
+      const all = BESTIARY.map(s => s.id);
+      pushMeta({
+        ...metaRef.current,
+        cleared: true,
+        collection: {
+          ...metaRef.current.collection,
+          metEnemies: all,
+          defeatedEnemies: all,
+        },
+      });
+    }
   };
 
   // 검증용 딥링크(?debug=1&shop=1 / &stage=4 등) — 로드 직후 바로 해당 상태로 들어간다
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (!params.has('debug')) return;
-    const hasStateParam = ['shop', 'stage', 'gold', 'kimochi', 'enemyhp', 'armor', 'vip'].some(k => params.has(k));
+    const hasStateParam = ['shop', 'stage', 'gold', 'kimochi', 'enemyhp', 'armor', 'vip', 'mode', 'bestiary'].some(k => params.has(k));
     if (!hasStateParam) return;
-    // stage 파라미터는 startAt 으로 전투를 바로 연다
-    if (params.has('stage')) {
+    // stage 파라미터는 startAt으로 전투를 바로 연다 (?mode=raid면 외해 원정)
+    const raid = params.get('mode') === 'raid';
+    if (params.has('stage') || raid) {
       const stage = Number(params.get('stage'));
-      m.startAt(Math.min(STAGES.length - 1, Math.max(0, (Number.isFinite(stage) ? stage : 1) - 1)));
+      const max = (raid ? RAID.length : m.lineup.length) - 1;
+      m.startAt(Math.min(max, Math.max(0, (Number.isFinite(stage) ? stage : 1) - 1)), raid ? 'raid' : 'normal');
     }
     applyDebug();
     rerender();
@@ -271,8 +287,9 @@ export default function Duel() {
   }, []);
 
   const startRun = () => {
+    const requested = lobbyModeRef.current;
     const mode: DuelMode =
-      m.phase === 'intro' ? (lobbyModeRef.current === 'endless' && metaRef.current.cleared ? 'endless' : 'normal') : m.mode;
+      m.phase === 'intro' ? (requested === 'endless' && !metaRef.current.cleared ? 'normal' : requested) : m.mode;
     sound.unlock();
     guardHeld.current = false;
     setGacha(null);
@@ -358,7 +375,7 @@ export default function Duel() {
     m.setPerks(perksFromMeta(next));
   };
 
-  // ── 골드 뽑기 (4스테이지 클리어) ──
+  // ── 골드 뽑기 (일반·외해 완주) ──
   const openGachaModal = () => {
     sound.unlock();
     setGacha({ stage: 'ready', partId: null, duplicate: false, goldReward: 0 });
@@ -582,7 +599,7 @@ export default function Duel() {
           setShopTab('armor');
         }
         if (m.phase === 'win' && prevPhase !== 'win') {
-          // 4스테이지 클리어 → 🎁 테소로 황금갑옷 뽑기 모달
+          // 일반·외해 완주 → 🎁 테소로 황금갑옷 뽑기 모달
           setGacha({ stage: 'ready', partId: null, duplicate: false, goldReward: 0 });
           setGachaDone(false);
         }
@@ -821,7 +838,9 @@ export default function Duel() {
   const owned = Object.keys(m.owned).filter(id => m.owned[id] > 0 && ITEM_MAP[id]);
   const locked = m.phase === 'shop' && m.inputLocked;
   const stageBadge =
-    m.mode === 'endless' ? `무한 ${m.cycle + 1}바퀴 · ${m.stageIndex + 1}/${STAGES.length}` : `STAGE ${m.stageIndex + 1}/${STAGES.length}`;
+    m.mode === 'endless'
+      ? `무한 ${m.cycle + 1}바퀴 · ${m.stageIndex + 1}/${m.lineup.length}`
+      : (m.mode === 'raid' ? '외해 ' : 'STAGE ') + `${m.stageIndex + 1}/${m.lineup.length}`;
 
   const armorTab = (
     <ul className="du-armorlist">
@@ -848,7 +867,7 @@ export default function Duel() {
               <b className="du-tier__name">{unlocked ? part.name : '??? (미해금)'}</b>
               <span className="du-badge">{part.badge}</span>
               <p className="du-tier__desc">
-                {unlocked ? part.desc : '4스테이지까지 클리어하고 🎁 테소로 황금갑옷 뽑기에서 이 부위를 해금한다.'}
+                {unlocked ? part.desc : '일반 또는 외해 모드를 클리어하고 🎁 테소로 황금갑옷 뽑기에서 이 부위를 해금한다.'}
               </p>
             </div>
             <div className="du-tier__side">
@@ -946,7 +965,7 @@ export default function Duel() {
             onClick={() => setShopTab('vip')}
           >
             🎰 VIP 상점
-            <small>간부 능력 · 카지노 아이템</small>
+            <small>{m.offers.some(o => o.id === 'golden-axe' && !o.sold) ? '황금도끼 · 20G' : '간부 능력 · 카지노 아이템'}</small>
           </button>
         </div>
 
@@ -978,11 +997,11 @@ export default function Duel() {
         <div className="du-card" aria-live="polite">
           {m.phase === 'win' && (
             <>
-              <p className="du-kicker">ALL CLEAR · {STAGES.length} / {STAGES.length}</p>
-              <h2>해적단 전원 격파!</h2>
+              <p className="du-kicker">ALL CLEAR · {m.lineup.length} / {m.lineup.length}</p>
+              <h2>{m.mode === 'raid' ? '외해 원정 완료!' : '해적단 전원 격파!'}</h2>
               <p>
-                프랑키 · 상디 · 조로 · 루피를 모두 눕혔다. 다이스의 접대는 여기서 끝난다.
-                {goldenAxe ? ' 테소로 님의 황금갑옷도 끝까지 빛났다.' : ' 맨몸으로 전부 받아냈다 — 진성 변태다.'}
+                {m.mode === 'raid' ? '외해의 선장 6명을 격파했다.' : '프랑키 · 상디 · 조로 · 루피를 모두 눕혔다.'} 다이스의 접대는 여기서 끝난다.
+                {m.armored ? ' 테소로 님의 황금갑옷도 끝까지 빛났다.' : ' 맨몸으로 전부 받아냈다 — 진성 변태다.'}
               </p>
               <p className="du-card__stat">{statLine(m)}</p>
               <p className="du-card__chips">
@@ -1007,7 +1026,7 @@ export default function Duel() {
           )}
           {m.phase === 'lose' && (
             <>
-              <p className="du-kicker">K.O. · STAGE {m.stageNumber} / {STAGES.length}</p>
+              <p className="du-kicker">K.O. · STAGE {m.stageNumber}{m.mode !== 'endless' && ' / ' + m.lineup.length}</p>
               <h2>다이스 KO</h2>
               <p>
                 {stage.name}({stage.title})에게 쓰러졌다. 죽을 것 같을 때만 패기, 나머지는 맨몸으로 맞아 기모찌를 모아라.
@@ -1055,7 +1074,7 @@ export default function Duel() {
           <>
             <p className="du-kicker">ALL CLEAR REWARD · GRAN TESORO</p>
             <h2>🎁 테소로 황금갑옷 뽑기</h2>
-            <p className="du-gacha__lead">4스테이지 루피까지 모두 격파했다! 뽑기를 눌러 황금갑옷 4부위 중 하나를 해금하자.</p>
+            <p className="du-gacha__lead">모든 상대를 격파했다! 뽑기를 눌러 황금갑옷 4부위 중 하나를 해금하자.</p>
             <ul className="du-gacha__parts">
               {ARMOR_PARTS.map(part => {
                 const owned = meta.collection.armorParts.includes(part.id);
@@ -1123,7 +1142,7 @@ export default function Duel() {
           <div className="du-head__wallet" aria-label="보유 골드">
             <span>GOLD</span>
             <b>{m.gold} G</b>
-            <i className={goldenAxe ? 'is-armored' : ''}>{goldenAxe ? '🛡 ' + armorLabel(m.equippedParts) : '맨몸'}</i>
+            <i className={m.armored ? 'is-armored' : ''}>{m.armored ? '🛡 ' + armorLabel(m.equippedParts) : '맨몸'}</i>
           </div>
           <div className="du-head__tools">
             <button type="button" onClick={openGuide}>
@@ -1144,8 +1163,8 @@ export default function Duel() {
             <div className="du-hud__name">
               <span className="du-hud__badge">다이스</span>
               <b>DICE</b>
-              <em className={goldenAxe ? 'is-armored' : ''}>
-                {goldenAxe ? '🪓 ' + armorLabel(m.equippedParts) : '👊 맨몸 · 아이언 피스트'}
+              <em className={m.armored ? 'is-armored' : ''}>
+                {goldenAxe ? '🪓 황금도끼' : '👊 아이언 피스트'}
               </em>
             </div>
             <div className="du-hud__bars">
@@ -1217,7 +1236,7 @@ export default function Duel() {
                     : ''}
               </em>
               <span className="du-hud__pips" aria-hidden="true">
-                {STAGES.map((s, i) => (
+                {m.lineup.map((s, i) => (
                   <i key={s.id} className={i < m.stageIndex ? 'is-done' : i === m.stageIndex ? 'is-now' : ''} />
                 ))}
               </span>
@@ -1225,7 +1244,7 @@ export default function Duel() {
           </section>
         </div>
 
-        <div className={'du-stage' + (goldenAxe ? ' is-armored' : '')}>
+        <div className={'du-stage' + (m.armored ? ' is-armored' : '')}>
           <canvas ref={canvas} aria-label="와이드 무대 — 다이스와 밀짚모자 해적의 정면 결투" />
           {online && charged && !m.rushing && (
             <button

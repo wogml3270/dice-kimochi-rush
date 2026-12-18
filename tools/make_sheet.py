@@ -65,6 +65,61 @@ def key_background(rgb: np.ndarray, tol: float = 26.0) -> np.ndarray:
     return alpha, bg
 
 
+def remove_enclosed_background(rgb: np.ndarray, alpha: np.ndarray, min_area: int = 40) -> np.ndarray:
+    """Key out flat near-white background pockets enclosed by limbs or weapons.
+
+    The border flood fill cannot reach background that is walled in by the
+    character's own body (between an arm and a coat, inside an anchor ring,
+    behind a chain), so those pockets stay opaque white and show as bright
+    holes on the dark deck. Only large, flat, near-white opaque regions are
+    keyed; shaded character whites such as bandanas and eyes are kept.
+    """
+    r = rgb.astype(np.int16)
+    near = (alpha > 0.5) & (r.min(axis=2) >= 242) & ((r.max(axis=2) - r.min(axis=2)) <= 12)
+    h, w = near.shape
+    seen = np.zeros_like(near)
+    out = alpha.copy()
+    for sy in range(h):
+        for sx in range(w):
+            if not near[sy, sx] or seen[sy, sx]:
+                continue
+            q = deque([(sy, sx)])
+            seen[sy, sx] = True
+            pix = []
+            set_pix = set()
+            while q:
+                y, x = q.popleft()
+                pix.append((y, x))
+                set_pix.add((y, x))
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    ny, nx = y + dy, x + dx
+                    if 0 <= ny < h and 0 <= nx < w and near[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        q.append((ny, nx))
+            if len(pix) < min_area:
+                continue
+            ys = [p[0] for p in pix]
+            xs = [p[1] for p in pix]
+            vals = r[ys, xs]
+            if vals.min(axis=1).mean() < 246 or (vals.max(axis=1) - vals.min(axis=1)).mean() > 8:
+                continue
+            # Enclosed background pockets touch the character's dark outline;
+            # bright white FX cores (hit sparks, blade glints) do not.
+            ring = set()
+            for y, x in pix:
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    ny, nx = y + dy, x + dx
+                    if 0 <= ny < h and 0 <= nx < w and (ny, nx) not in set_pix:
+                        ring.add((ny, nx))
+            if not ring:
+                continue
+            rv = r[[q[0] for q in ring], [q[1] for q in ring]]
+            if (rv.max(axis=1) < 100).mean() <= 0.005:
+                continue
+            out[ys, xs] = 0.0
+    return out
+
+
 def drop_edge_fragments(alpha: np.ndarray) -> np.ndarray:
     """Remove pieces of the neighbouring cell's frame that bled over the border.
 
@@ -227,6 +282,7 @@ def main() -> int:
             y0, y1 = ys[r], ys[r + 1]
             crgb = rgb[y0:y1, x0:x1]
             a_raw, cbg = key_background(crgb)
+            a_raw = remove_enclosed_background(crgb, a_raw)
             a = drop_edge_fragments(a_raw)
             frgb, a = defringe(crgb, a, cbg)
             ca = np.dstack([frgb, (a * 255).astype(np.uint8)])
