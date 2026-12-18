@@ -1,3 +1,4 @@
+import { drawRaider } from './raiders';
 import {
   DuelModel,
   RULES,
@@ -90,7 +91,9 @@ export const SHEET = { cols: 4, rows: 4, cell: 256, feet: 250, charHeight: 236, 
 
 export function loadDuelArt(): Art {
   const art: Art = {};
+  const preview = new URLSearchParams(location.search).get('frames');
   for (const name of SPRITE_SHEETS) {
+    if (name !== preview && (/^dice-.*-(rush|taunt)$/.test(name) || name === 'dice-armor-cuirass-idle')) continue;
     const img = new Image();
     img.src = base + 'assets/sprites/' + name + '.png';
     img.decoding = 'sync';
@@ -644,24 +647,95 @@ function heart(c: Ctx, x: number, y: number, s: number, color: string, rot = 0) 
   c.restore();
 }
 
-function drawAxeAt(c: Ctx, x: number, y: number, ang: number, charged: boolean, scale = 1) {
+// 장갑과 무기는 같은 손목 좌표를 사용한다. 발 위치가 모든 자세의 원점이다.
+function drawAxeDrop(c: Ctx, x: number, y: number, progress: number) {
+  drawGrip(c, x + progress * 32, y - 78 * (1-progress), -0.9 + progress * 0.93, true, false, true);
+}
+
+function drawGrip(c: Ctx, x: number, y: number, angle: number, axe: boolean, gauntlet: boolean, dropped = false) {
   c.save();
   c.translate(x, y);
-  c.rotate(ang);
-  c.scale(scale, scale);
-  line(c, -14, 0, 62, 0, COL.ink, 8);
-  line(c, -14, 0, 62, 0, '#8a5a34', 3.8);
-  line(c, 4, -3.5, 4, 3.5, '#f2c261', 2.2);
-  const head = charged ? '#ffd76a' : '#d9c39a';
-  const edge = charged ? '#fff6d0' : '#f5efe0';
-  path(c, [[52, -6], [58, -17], [67, -23], [77, -17], [84, 2], [78, 19], [68, 25], [58, 20], [61, 9], [53, 7]], head, COL.ink, 2.2);
-  path(c, [[66, -23], [77, -17], [84, 2], [78, 19], [68, 25], [74, 10], [75, 1], [70, -11]], edge);
-  path(c, [[56, -6], [63, -14], [70, -9], [71, 0], [65, 7], [57, 5]], '#7a5330', charged ? '#ffe9a8' : '#c9a06a');
-  if (charged) {
-    c.globalCompositeOperation = 'lighter';
-    ellipse(c, 70, 2, 20, 20, rgba('gold', 0.24));
+  c.rotate(angle);
+  if (axe) {
+    line(c, -46, 0, 103, 0, COL.ink, 14);
+    line(c, -46, 0, 103, 0, '#924122', 9);
+    line(c, -44, -2, 101, -2, '#ffbe51', 3);
+    for (const i of [-45, -28, 27, 72]) line(c, i, -6, i, 6, '#ffdf81', 6);
+    path(c, [[70,0],[80,-15],[62,-48],[107,-35],[134,-10],[142,18],[121,49],[70,59],[87,24]], '#b56615', COL.ink, 5);
+    path(c, [[77,-39],[106,-28],[131,-5],[135,15],[115,43],[81,51],[98,20]], '#ffc544', '#774419', 2);
+    path(c, [[76,-45],[108,-33],[134,-8],[139,16],[118,46],[78,56],[108,36],[124,14],[119,-6]], '#fff6bc');
+    path(c, [[78,0],[97,-16],[115,1],[97,19]], '#722842', COL.ink, 3);
+    star(c,97,1,5,11,5,'#ffe69a',-1.57);
   }
+  if (dropped) { c.restore(); return; }
+  const metal = gauntlet ? '#f1a62c' : '#433746';
+  path(c, [[-19,-16],[10,-20],[22,-9],[19,11],[7,18],[-21,13]], metal, COL.ink, 4);
+  for (let i=0;i<4;i++) {
+    const y0 = i*8-12;
+    line(c, 4, y0, 14-Math.abs(i-1)*2, y0, '#1a1420', 9);
+    line(c, 4, y0-1, 14-Math.abs(i-1)*2, y0-1, gauntlet ? '#ffdf6e' : '#81757a', 5);
+  }
+  star(c,-7,-2,5,8,4,'#ffeac0',0);
   c.restore();
+}
+
+function breastplate(c: Ctx) {
+  path(c,[[-50,-177],[6,-155],[54,-165],[78,-150],[70,-98],[28,-68],[-46,-89],[-63,-138]], '#824021', COL.ink, 4);
+  for (const side of [-1,1]) {
+    c.save();
+    c.translate(15,-148);
+    c.scale(side===1?0.8:-1,1);
+    path(c,[[0,0],[49,-19],[67,-8],[57,26],[0,38]], '#eca22a','#572915',3);
+    path(c,[[4,3],[49,-13],[57,-7],[14,19]], '#fff496');
+    path(c,[[3,31],[54,20],[41,32],[4,37]],'#c26920');
+    for (let i=0;i<2;i++) path(c,[[1,38+i*14],[50,28+i*14],[46,43+i*14],[0,53+i*14]],'#ffcb50','#7f4319',3);
+    c.restore();
+  }
+  path(c,[[14,-145],[30,-125],[13,-104],[-3,-126]],'#592e5d','#ffdf69',4);
+  star(c,14,-125,5,10,5,'#fff4a2',-1.57);
+}
+
+function drawCombatArm(c: Ctx, m: DuelModel, reach: number, finish: boolean, guarding: boolean) {
+  const axe = m.hasGoldenAxe;
+  const metal = m.hasPart('gauntlet');
+  const side = m.swings % 2 ? 1 : -1;
+  const taunt = !m.rushing && !finish && !guarding && m.time - m.tauntAt < 1.15;
+  const lift = m.rushing ? Math.min(1, m.rushLeft / 0.32) : 1;
+  const angle = guarding ? -1.44 : taunt ? -1.8 + 0.25 * Math.sin(m.time*14) : finish ? 0.31 :
+    mix(-1.03 - (1-lift)*0.85 - (m.rushing ? 0.31 : 0), side*0.27, reach);
+  const x = guarding ? 99 : taunt ? 111 : 78 + reach*(axe ? 66 : 104);
+  const y = guarding ? -122 : taunt ? -157 : -109 - (1-lift)*67 + reach*side*22;
+  const elbowX = -43 + reach*99;
+  const elbowY = -90 - reach*42;
+  for (const [width, color] of [[59,COL.ink],[52,'#bc653e'],[43,'#f7b675']] as const) {
+    line(c,-65,-156,elbowX,elbowY,color,width);
+    line(c,elbowX,elbowY,x-12,y,color,width-6);
+  }
+  line(c,elbowX-4,elbowY-11,x-18,y-11,'#ffdc97',5);
+  line(c,elbowX+3,elbowY-15,x-29,y-16,'#fff0b1',2);
+  line(c,-66,-147,elbowX-10,elbowY+3,'#dc9356',4);
+  const arm = Math.atan2(elbowY+156, elbowX+65);
+  c.save();
+  c.translate(-65,-156);
+  c.rotate(arm);
+  path(c,[[5,-22],[20,-21],[40,-10],[30,-13],[16,-17]],'#ffe1a8');
+  path(c,[[4,19],[34,21],[45,9],[28,14]],'#b56337');
+  if (m.hasPart('pauldron')) {
+    path(c,[[-30,-24],[-17,-36],[5,-33],[19,-23],[12,22],[-14,33],[-32,19]],'#c67b19',COL.ink,3);
+    path(c,[[-26,-20],[-13,-31],[8,-21],[3,18],[-14,26],[-25,17]],'#ffce59','#ffeb90',2);
+    ring(c,-10,0,13,'#8b430b',3);
+    star(c,-10,0,5,11,5,'#fff5bf',0);
+  } else star(c,4,0,5,17,8,'#613882',0);
+  c.restore();
+  path(c,[[elbowX-12,elbowY+4],[elbowX+6,elbowY+12],[x-34,y+11],[elbowX+3,elbowY+19]],'#cb804d');
+  c.save();
+  c.translate(x-34,y);
+  c.rotate(Math.atan2(y-elbowY,x-elbowX));
+  path(c,[[-20,-25],[9,-23],[15,20],[-21,25]],metal?'#efad36':'#803b98',COL.ink,3);
+  for (const dy of [-14,0,14]) ellipse(c,-5,dy,4,4,'#fff1ae');
+  c.restore();
+  drawGrip(c,x,y,angle,axe,metal);
+
 }
 
 function drawShadow(c: Ctx, x: number, y: number, w: number) {
@@ -769,23 +843,62 @@ function drawDiceFrame(
   y: number,
   h: number,
   parts: readonly ArmorPartId[],
-  o: { rot?: number; sx?: number; sy?: number; alpha?: number } = {},
+  o: { rot?: number; sx?: number; sy?: number; alpha?: number; activeArm?: boolean } = {},
 ) {
   sheetFrame(c, art, 'dice-base-' + motion, frame, x, y, h, o);
+  if (motion === 'idle' && (parts.includes('cuirass') || o.activeArm)) {
+    c.save();
+    c.translate(x,y);
+    c.rotate(o.rot ?? 0);
+    c.scale(h / DICE_H * (o.sx ?? 1),h / DICE_H * (o.sy ?? 1));
+    if (parts.includes('cuirass')) {
+      breastplate(c);
+    } else {
+      // 공격 자세에서는 기본 시트의 접힌 팔 대신 조끼와 몸통을 그린다.
+      path(c,[[-83,-138],[-44,-154],[64,-146],[92,-122],[70,-71],[-56,-76]],'#33252c',COL.ink,3);
+      path(c,[[-44,-154],[15,-146],[58,-151],[67,-122],[54,-86],[10,-76],[-30,-90]],'#ce8249','#6c3524',2);
+      for (const sign of [-1,1]) {
+        c.save();
+        c.translate(16,-143);
+        c.scale(sign,1);
+        path(c,[[0,0],[40,-4],[45,14],[13,24],[2,20]],'#f2aa62','#a65c37',2);
+        for (const y0 of [26,42]) path(c,[[2,y0],[31,y0-5],[28,y0+9],[3,y0+12]],'#eda661','#9f562d',2);
+        c.restore();
+      }
+      line(c,-57,-144,-44,-81,'#eadbbc',5);
+    }
+    if (!o.activeArm) {
+      // 팔짱을 낀 전경만 흉갑 위로 복원한다.
+      c.beginPath();
+      c.moveTo(-76,-131);
+      c.lineTo(55,-144);
+      c.lineTo(90,-124);
+      c.lineTo(95,-83);
+      c.lineTo(48,-78);
+      c.lineTo(2,-94);
+      c.lineTo(-51,-74);
+      c.lineTo(-83,-94);
+      c.closePath();
+      c.clip();
+      sheetFrame(c,art,'dice-base-idle',frame,0,0,DICE_H);
+    }
+    c.restore();
+  }
   if (parts.length === 0) return;
   for (const part of ARMOR_DRAW_ORDER) {
+    if (motion === 'idle' && (part === 'cuirass' || (o.activeArm && part === 'gauntlet'))) continue;
     if (parts.includes(part)) sheetFrame(c, art, armorSheetName(part, motion), frame, x, y, h, o);
   }
 }
 
 function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   const p = SPOT.dice;
-  const t = m.clock;
+  const t = m.time;
   const live = m.phase === 'fight' || m.phase === 'paused';
   const guarding = m.isGuarding();
   const hurt = live && m.time < m.hurtUntil;
   const rushing = m.rushing;
-  const taunting = live && m.time - m.tauntAt < 1.15;
+  const taunting = live && !rushing && m.time - m.tauntAt < 1.15;
   const swingAge = m.time - m.lastSwingAt;
   const swinging = rushing && swingAge < 0.14;
   const useAxeRush = rushing && m.rushStyle === 'axe';
@@ -793,7 +906,7 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   drawShadow(c, p.x, p.y + 3, 76);
 
   // 기모찌가 차오를수록 핑크+골드 광기 오라가 짙어진다
-  const ratio = rushing ? 1 : m.kimochi / RULES.maxKimochi;
+  const ratio = rushing ? 0 : m.kimochi / RULES.maxKimochi;
   if (live && ratio > 0.08) {
     const pulse = 0.5 + 0.5 * Math.sin(t * (3 + ratio * 5));
     const rad = 70 + ratio * 66 + pulse * 12;
@@ -808,7 +921,7 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     c.arc(p.x, p.y - 86, rad, 0, Math.PI * 2);
     c.fill();
     c.restore();
-    if (!reduced && ratio > 0.35) {
+    if (hurt && !reduced && ratio > 0.35) {
       const n = Math.round(ratio * 7);
       for (let i = 0; i < n; i++) {
         const ang = t * 1.4 + (i * Math.PI * 2) / Math.max(1, n);
@@ -821,12 +934,12 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
 
   if (m.kimochi >= RULES.maxKimochi && !rushing && live) {
     // MAX 배지·별은 상단 예고 배너와 겹치지 않도록 다이스 왼쪽 어깨 위에 띄운다
-    label(c, 'MAX', p.x - 94, p.y - 168 + Math.sin(t * 5) * 2, rgba('gold', 0.98), 17, 5);
+    label(c, 'MAX', p.x - 158, p.y - 204 + Math.sin(t * 5) * 2, rgba('gold', 0.98), 17, 5);
     if (!reduced) {
       for (let i = 0; i < 4; i++) {
         const a = t * 2.2 + i * 1.57;
-        const sx = p.x - 94 + Math.cos(a) * 34;
-        const sy = p.y - 186 + Math.sin(a) * 7;
+        const sx = p.x - 158 + Math.cos(a) * 34;
+        const sy = p.y - 222 + Math.sin(a) * 7;
         star(c, sx, sy, 4, 5 + (i % 2) * 2, 2, rgba('gold', 0.55 + 0.35 * Math.sin(t * 6 + i)), a);
       }
     }
@@ -835,19 +948,11 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   // 러시 잔상 + 소용돌이 (황금도끼=금빛 / 아이언 피스트=은백·청록)
   if (rushing) {
     const rushTone: FxTone = m.rushStyle === 'axe' ? 'gold' : 'teal';
-    const rf = Math.floor((m.time - m.rushAt) * 20) % SHEET.frames;
-    for (let i = 1; i <= 3; i++) {
-      drawDiceFrame(c, art, 'rush', rf - i * 2, p.x - i * 9, p.y + i * 2, DICE_H, m.equippedParts, {
-        alpha: 0.12 / i,
-        rot: -0.05 * i,
-        sx: 1 + i * 0.02,
-      });
-    }
     c.save();
     c.globalCompositeOperation = 'lighter';
     const g = c.createRadialGradient(p.x, p.y - 76, 10, p.x, p.y - 76, 130);
     g.addColorStop(0, rgba(rushTone, 0.26));
-    g.addColorStop(0.45, rgba(m.rushStyle === 'axe' ? 'pink' : 'white', 0.12));
+    g.addColorStop(0.45, rgba(m.rushStyle === 'axe' ? 'gold' : 'white', 0.12));
     g.addColorStop(1, rgba(rushTone, 0));
     c.fillStyle = g;
     c.beginPath();
@@ -882,8 +987,7 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     motion = 'idle';
     frame = idleFrame(t, 10);
   } else if (rushing) {
-    motion = 'rush';
-    frame = Math.floor((m.time - m.rushAt) * 20) % SHEET.frames;
+    frame = idleFrame(t, 10);
   } else if (guarding) {
     motion = 'parry';
     frame = 2 + (Math.floor(t * 14) % 12);
@@ -891,8 +995,7 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     motion = 'hit';
     frame = clamp(Math.floor((m.time - (m.hurtUntil - RULES.hurtLock)) * 26), 0, 15);
   } else if (taunting) {
-    motion = 'taunt';
-    frame = clamp(Math.floor(((m.time - m.tauntAt) / 1.15) * 16), 0, 15);
+    frame = idleFrame(t, 12);
   }
 
   let rot = 0;
@@ -910,18 +1013,25 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     rot = reduced ? -1.3 : -1.3;
     dy = -6;
   }
-  if (rushing) {
-    const beat = Math.sin((m.swings + 1) * 2.1 + t * 6);
-    rot = beat * 0.07;
-    dx = 5 + Math.abs(beat) * 7;
-    dy = -Math.abs(beat) * 6;
+  const finishAge = m.time - m.rushEndsAt;
+  const finish = live && !rushing && m.rushEndsAt > 0 && finishAge >= 0 && finishAge < 0.28;
+  const reach = finish ? 1 - finishAge / 0.28 : swinging ? Math.cos(swingAge * Math.PI / 0.28) ** 2 : 0;
+  const armed = m.hasGoldenAxe;
+  if (rushing || finish) {
+    dx = (armed ? 70 : 132) * reach;
+    rot = reach * (finish && !armed ? 0.62 : 0.12);
+    dy = -Math.sin(reach*Math.PI)*9;
+    if (finish && !armed) dx += 54 * reach;
+  } else if (taunting && !hurt && !guarding) {
+    rot = -0.12 + 0.07 * Math.sin(t * 16);
+    dy = -Math.abs(Math.sin(t * 9)) * 8;
   }
   if (m.guardBroken && live) rot += reduced ? 0 : Math.sin(t * 44) * 0.05;
 
   const axeSw = clamp((0.16 - swingAge) / 0.16, 0, 1);
-  const axeBase = -2.0 + m.swings * 1.7;
+  const axeBase = m.swings % 2 ? -0.8 : -1.4;
   const axeAng = mix(axeBase, axeBase + 2.3, 1 - axeSw);
-  if (useAxeRush) drawAxeAt(c, p.x + 26, p.y - 104, axeAng, true, 1.22);
+
 
   // 피격 순간 황홀 광채 — 스프라이트 뒤에서 번쩍여 얼굴을 가리지 않는다
   if (hurt) {
@@ -942,8 +1052,22 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     rot,
     sx,
     sy,
+    activeArm: armed || rushing || finish,
     alpha: m.phase === 'lose' ? 0.95 : 1,
   });
+  if (armed || rushing || finish) {
+    c.save();
+    c.translate(p.x + dx, p.y + dy);
+    c.rotate(rot);
+    if (motion === 'ko') {
+      c.restore();
+      drawAxeDrop(c,p.x + 46,p.y - 51,clamp((m.clock - m.koClock) / 0.45,0,1));
+    } else {
+      if (hurt) drawGrip(c,79,-130,-0.62,true,m.hasPart('gauntlet'));
+      else drawCombatArm(c,m,reach,finish,guarding);
+      c.restore();
+    }
+  }
   if (m.equippedParts.length > 0) {
     // 장착 부위 위로 금빛 아우라·별 반짝임 (외형 자체는 부위별 오버레이 시트가 그린다)
     drawArmorGlow(c, p.x + dx, p.y + dy, DICE_H, m.equippedParts, t, reduced);
@@ -999,7 +1123,7 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     c.restore();
   }
 
-  // ── 필살기 러시 연출 — 황금갑옷 착용 시 황금도끼 참격, 맨몸이면 주먹·박치기 잔상 ──
+  // ── 필살기 러시 연출 — 황금도끼 보유 시 참격, 기본은 주먹·박치기 잔상 ──
   if (rushing) {
     const e = SPOT.enemy;
     c.save();
@@ -1142,13 +1266,19 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   const h = ENEMY_H[stage.id] ?? 196;
   const prefix = stage.sprite;
 
-  const striking = !!a && a.def.hits.some(hit => strikeWindow(a.elapsed, hit.at) !== null);
   const winding = !!a && a.elapsed < a.def.hits[0].at - 0.1;
   const hurt = m.time < m.enemyHurtUntil;
   const down = m.enemyHp <= 0;
+  const distance = a ? Math.min(...a.def.hits.map(hit => Math.abs(a.elapsed-hit.at))) : 1;
+  const strike = hurt || down ? 0 : Math.cos(clamp((distance-0.05)/0.19,0,1)*Math.PI/2)**2;
+  const travel = a?.def.kind === 'giant' ? 0 : (stage.sprite ? 166 : 82) * strike;
   const stagger = m.staggered;
 
-  drawShadow(c, e.x + 6, e.y + 4, 92);
+  drawShadow(c, e.x + 6 - travel, e.y + 4, 92);
+  if (!stage.sprite) {
+    drawRaider(c, stage, e.x-travel, e.y, t, strike, winding && strike < 0.15, hurt, down);
+    return;
+  }
 
   let sheet = prefix + '-idle';
   let frame = idleFrame(t, 7);
@@ -1161,9 +1291,6 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   } else if (a) {
     sheet = prefix + '-attack';
     frame = attackFrame(a.elapsed, a.def.hits);
-  } else if (winding) {
-    sheet = prefix + '-attack';
-    frame = 0;
   }
 
   let rot = reduced ? 0 : Math.sin(t * 2.2 + 1) * 0.012;
@@ -1192,12 +1319,20 @@ function drawEnemy(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     sx = 1.02;
     dx = 6;
   }
-  if (striking) {
-    dx = -10;
-    sx = 1.02;
+  if (strike > 0.01) {
+    dx = -travel;
+    sx = 1 + strike * 0.12;
+    if (a && !hurt && !down) frame = Math.round(5 + 3 * strike);
   }
 
+  c.save();
+  if (a && !down && !hurt) {
+    c.beginPath();
+    c.rect(e.x + dx - h * 0.555, e.y - h * 1.1, h * 1.01, h * 1.16);
+    c.clip();
+  }
   sheetFrame(c, art, sheet, frame, e.x + dx, e.y + dy, h, { rot, sx, sy, alpha });
+  c.restore();
 
   if (stagger && !down) {
     for (let i = 0; i < 3; i++) {

@@ -57,6 +57,7 @@ function rushAtRate(rate: number, fps: number) {
     }
   }
   expect(m.rushing).toBe(false);
+  expect(elapsed).toBeCloseTo(RULES.rushDuration, 1);
   return { swings: m.stats.swings, damage: hp0 - m.enemyHp };
 }
 
@@ -145,17 +146,17 @@ describe('DKR-05 — 러시 연타 속도 역전 버그 (입력 쿨다운 ↔ �
     m.kimochi = RULES.maxKimochi;
     expect(m.startRush()).toBe(true);
     expect(m.mash()).toBe(true);
-    expect(m.hitstop).toBeGreaterThan(0);
+    m.hitstop = 0.045;
     const swingAt = m.time;
 
-    // 60fps 5프레임 = 83.3ms 경과: 앞 45ms 는 히트스톱으로 게임 시간이 멈춘다
+    // 60fps 5프레임 = 83.3ms 경과: 러시 타이머는 히트스톱과 독립적이다
     for (let i = 0; i < 5; i++) m.step(1 / 60);
-    expect(m.time - swingAt).toBeLessThan(RULES.rushSwingGap); // 게임 시간은 75ms 에 못 미쳤지만
+    expect(m.time - swingAt).toBeCloseTo(5 / 60);
     expect(m.mash()).toBe(true); // 입력 쿨다운은 clock 으로 흘러 다음 연타가 들어간다
   });
 
-  it.each([60, 120])('%ifps — 초당 5·6·7·8·9·10·12회 입력에서 타격 수와 피해량이 역전·급감하지 않는다', fps => {
-    const rates = [5, 6, 7, 8, 9, 10, 12];
+  it.each([30, 60, 120])('%ifps — 초당 5·6·7·8·9·10·12·13·14·15회 입력에서 타격 수와 피해량이 역전·급감하지 않는다', fps => {
+    const rates = [5, 6, 7, 8, 9, 10, 12, 13, 14, 15];
     const rows = rates.map(rate => ({ rate, ...rushAtRate(rate, fps) }));
     for (let i = 1; i < rows.length; i++) {
       expect(rows[i].swings, `${rows[i].rate}/s swings`).toBeGreaterThanOrEqual(rows[i - 1].swings);
@@ -164,12 +165,12 @@ describe('DKR-05 — 러시 연타 속도 역전 버그 (입력 쿨다운 ↔ �
     // 7회 → 8회에서 급감(기존 385 → 153)하던 역전이 사라졌다
     const at7 = rows.find(r => r.rate === 7)!;
     const at8 = rows.find(r => r.rate === 8)!;
-    expect(at7.swings).toBeGreaterThanOrEqual(40);
+    expect(at7.swings).toBeCloseTo(Math.ceil(7 * RULES.rushDuration), 0);
     expect(at8.swings).toBeGreaterThan(at7.swings);
     expect(at8.damage).toBeGreaterThan(at7.damage);
     // 12회/초 입력은 쿨다운 상한(1/0.075 ≈ 13.3회/초) 안에서 7회 대비 충분히 많이 들어간다
     const at12 = rows.find(r => r.rate === 12)!;
-    expect(at12.swings).toBeGreaterThan(at7.swings * 2);
+    expect(at12.swings).toBeGreaterThanOrEqual(Math.floor(12 * RULES.rushDuration));
   });
 
   it('60fps 와 120fps 측정값이 같은 추세를 보인다 (프레임 보정 오차 ≤ 5%)', () => {

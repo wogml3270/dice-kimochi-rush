@@ -405,7 +405,7 @@ describe('그란 테소로 상점 — [👑 황금갑옷 4부위] 탭과 [🎰 V
     expect(both.dmg).toBe(Math.round(13 * 0.9 * 0.85));
   });
 
-  it('황금 건틀릿: 기모찌 획득 +15%, 황금도끼 러시 피해 +20% (+ 황금도끼 러시 해금)', () => {
+  it('황금 건틀릿: 기모찌 획득 +15%, 황금도끼 러시 피해 +20%', () => {
     const plain = make(0);
     const a = openPattern(plain.m, 0);
     advanceElapsed(plain.m, a.def.hits[0].at + 0.03);
@@ -413,7 +413,7 @@ describe('그란 테소로 상점 — [👑 황금갑옷 4부위] 탭과 [🎰 V
 
     const { m } = make(0);
     m.setPerks({ armorParts: ['gauntlet'] });
-    expect(m.hasGoldenAxe).toBe(true);
+    expect(m.hasGoldenAxe).toBe(false);
     const b = openPattern(m, 0);
     advanceElapsed(m, b.def.hits[0].at + 0.03);
     expect(m.kimochi).toBe(Math.round(14 * 1.5 * 1.15));
@@ -446,7 +446,7 @@ describe('그란 테소로 상점 — [👑 황금갑옷 4부위] 탭과 [🎰 V
     expect(partEffectScale(2)).toBe(1.5);
     expect(partEffectScale(3)).toBe(2);
     const all = computeArmorStats(ARMOR_PART_IDS);
-    expect(all.goldenAxe).toBe(true);
+    expect(all).not.toHaveProperty('goldenAxe');
     expect(all.damageTakenMult).toBeCloseTo(0.9 * 0.85, 5);
     expect(all.tauntCooldownMult).toBeCloseTo(0.9, 5);
     expect(all.maxHpBonus).toBe(25);
@@ -456,7 +456,7 @@ describe('그란 테소로 상점 — [👑 황금갑옷 4부위] 탭과 [🎰 V
     expect(all.nakedGoldBonus).toBe(2);
 
     const bare = computeArmorStats([]);
-    expect(bare.goldenAxe).toBe(false);
+    expect(bare).not.toHaveProperty('goldenAxe');
     expect(bare.damageTakenMult).toBe(1);
     expect(bare.maxHpBonus).toBe(0);
 
@@ -543,8 +543,8 @@ describe('그란 테소로 상점 — [👑 황금갑옷 4부위] 탭과 [🎰 V
     expect(m.kimochi).toBe(0);
   });
 
-  it('상점 아이템 풀에는 기존 변태 패시브 7종과 원작 간부·카지노 아이템 7종이 있다', () => {
-    expect(VIP_ITEMS.length).toBe(14);
+  it('상점 아이템 풀에는 황금도끼와 기존 변태 패시브 7종과 원작 간부·카지노 아이템 7종이 있다', () => {
+    expect(VIP_ITEMS.length).toBe(15);
     const ids = ITEMS.map(i => i.id);
     for (const id of ['glass-blessing', 'near-death', 'taunt-addict', 'axe-overload', 'pain-vamp', 'steel-hide', 'maso-lung']) {
       expect(ids).toContain(id);
@@ -769,9 +769,9 @@ describe('기모찌 100% 황금도끼 러시', () => {
     expect(m.rushing).toBe(false);
   });
 
-  it('발동하면 예고 중인 공격을 끊고 기모찌를 0으로 쓴다 (황금갑옷 착용 시 황금도끼 러시)', () => {
+  it('발동하면 예고 중인 공격을 끊고 기모찌를 0으로 쓴다 (황금도끼 구매 시 황금도끼 러시)', () => {
     const { m, sounds } = make(0);
-    m.setPerks({ armorParts: ['gauntlet'] });
+    m.owned['golden-axe'] = 1;
     openPattern(m, 0);
     m.kimochi = RULES.maxKimochi;
     expect(m.startRush()).toBe(true);
@@ -797,7 +797,7 @@ describe('기모찌 100% 황금도끼 러시', () => {
 
   it('러시 중에는 강한 참격 이펙트(버스트)와 화면 진동이 쌓인다', () => {
     const { m } = make(0);
-    m.setPerks({ armorParts: ['gauntlet'] });
+    m.owned['golden-axe'] = 1;
     m.kimochi = RULES.maxKimochi;
     m.startRush();
     m.mash();
@@ -808,7 +808,7 @@ describe('기모찌 100% 황금도끼 러시', () => {
 
   it('러시가 끝나면 마무리 일격이 들어가고 기모찌가 0으로 돌아온다', () => {
     const { m, sounds } = make(0);
-    m.setPerks({ armorParts: ['gauntlet'] });
+    m.owned['golden-axe'] = 1;
     m.kimochi = RULES.maxKimochi;
     m.enemyHp = 5000;
     m.startRush();

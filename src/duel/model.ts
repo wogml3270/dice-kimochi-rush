@@ -162,7 +162,7 @@ export const RULES = {
   /** 그란 테소로 샴페인: 스테이지 클리어 회복 / 최대 HP 증가 */
   champagneHeal: 40,
   champagneMaxHp: 15,
-  /** 맨몸 필살기(아이언 피스트) 이름 — 황금갑옷 0부위일 때 황금도끼 대신 나온다 */
+  /** 기본 필살기(아이언 피스트) 이름 — 황금도끼 미보유 시 사용 */
   fistRushName: '아이언 피스트 러시',
   /** 황금갑옷 부위별 강화 최대 레벨 */
   armorPartMaxLevel: 3,
@@ -170,7 +170,7 @@ export const RULES = {
 
 // ───────────────────────────── 로비 영구 진행 · 설정 ─────────────────────────────
 
-export type DuelMode = 'normal' | 'endless';
+export type DuelMode = 'normal' | 'endless' | 'raid';
 
 /** 영구 강화가 실제 런에 넣는 보너스 (로비 upgrades → perksFromMeta) */
 export interface DuelPerks {
@@ -327,10 +327,23 @@ export const ITEMS: ItemDef[] = [
     unique: true,
   },
   {
+    id: 'golden-axe',
+    name: '황금도끼',
+    short: '황금도끼',
+    desc: '구매 즉시 장착. 이번 런 동안 아이언 피스트를 황금도끼 러시로 교체한다.',
+    badge: '러시 피해 +25% · 자동 장착',
+    icon: 'axe',
+    price: 20,
+    tone: 'gold',
+    shop: 'vip',
+    unique: true,
+  },
+  {
     id: 'axe-overload',
+    requires: 'golden-axe',
     name: '황금도끼 과부하',
     short: '도끼 과부하',
-    desc: '황금도끼 러시 지속 +1.5초. 타격마다 하트가 터진다.',
+    desc: '황금도끼 러시 지속 +1.5초.',
     badge: '러시 지속 +1.5초',
     icon: 'axe',
     price: 22,
@@ -477,7 +490,7 @@ export interface ArmorPartEffects {
   maxHpBonus?: number;
   /** 기모찌 획득 배율 (1.15 = +15%) */
   kimochiGainMult?: number;
-  /** 황금도끼 러시 피해 배율 (1.2 = +20%) */
+  /** 러시 피해 배율 (1.2 = +20%) */
   rushDamageMult?: number;
   /** 패기 소모 배율 (0.85 = −15%) */
   hakiCostMult?: number;
@@ -531,7 +544,7 @@ export const ARMOR_PARTS: ArmorPartDef[] = [
     slot: '팔',
     icon: 'gauntlet',
     desc: '주사위 너클을 감싸는 황금 장갑. 기모찌가 더 빨리 차오르고 러시가 강해진다.',
-    badge: '기모찌 획득 +15% · 황금도끼 러시 피해 +20%',
+    badge: '기모찌 획득 +15% · 러시 피해 +20%',
     effects: { kimochiGainMult: 1.15, rushDamageMult: 1.2 },
     upgradeCosts: [18, 30],
     tone: 'gold',
@@ -573,8 +586,6 @@ export interface ArmorStats {
   rushDamageMult: number;
   hakiCostMult: number;
   nakedGoldBonus: number;
-  /** 1부위 이상 장착 — 황금도끼 러시 해금 */
-  goldenAxe: boolean;
 }
 
 /**
@@ -593,7 +604,6 @@ export function computeArmorStats(
     rushDamageMult: 1,
     hakiCostMult: 1,
     nakedGoldBonus: 0,
-    goldenAxe: false,
   };
   const seen = new Set<ArmorPartId>();
   for (const id of parts) {
@@ -624,7 +634,6 @@ export function computeArmorStats(
       stats.nakedGoldBonus += Math.round(e.nakedGoldBonus * scale);
     }
   }
-  stats.goldenAxe = seen.size > 0;
   return stats;
 }
 
@@ -662,7 +671,7 @@ export interface PatternDef {
 }
 
 export interface StageDef {
-  id: 'franky' | 'sanji' | 'zoro' | 'luffy';
+  id: 'franky' | 'sanji' | 'zoro' | 'luffy' | `raider-${number}`;
   name: string;
   title: string;
   subtitle: string;
@@ -867,6 +876,34 @@ export const STAGES: StageDef[] = [
   },
 ];
 
+function raider(index: number, name: string, title: string, accent: string, kind: AttackKind,
+                move: string, rhythm: number[], hp: number): StageDef {
+  const hits = rhythm.map((at, i): HitDef => ({
+    at, weight: i === rhythm.length - 1 ? 'heavy' : i % 2 ? 'mid' : 'light',
+  }));
+  return {
+    id: `raider-${index}`, sprite: '', name, title, accent, hp,
+    power: 1 + index * 0.09, firstDelay: 1.25,
+    subtitle: move, idleLines: ['빈틈이 보인다!', '이번엔 피할 수 있을까?'],
+    patterns: [
+      { id: 'opening', name: move, kind, gap: 0.85, hits, line: '마지막 강타에 대비해!' },
+      { id: 'counter', name: title + '의 역습', kind, gap: 1.05,
+        hits: [{ at: 0.68 + index * 0.05, weight: 'mid' }, { at: 1.62 - index * 0.04, weight: 'heavy' }],
+        line: '두 번째 공격을 노려!' },
+    ],
+  };
+}
+
+export const RAID = [
+  raider(0, '리프', '산호검사', '#ff806d', 'slash', '산호 가르기', [1.2], 630),
+  raider(1, '버클', '갑판장', '#e5b54d', 'punch', '닻 내리기', [0.72, 1.55], 780),
+  raider(2, '핀', '파도 사냥꾼', '#4de4dc', 'slash', '삼지창 돌진', [0.9, 1.14, 1.5], 880),
+  raider(3, '녹스', '밤의 파수꾼', '#bc96ff', 'punch', '철퇴 낙하', [0.65, 1.8, 2.03], 1040),
+  raider(4, '시로코', '모래폭풍', '#ffa43e', 'slash', '초승달 난무', [0.84, 1.06, 1.28, 1.85], 1260),
+  raider(5, '브라인', '심해 제독', '#78b4ff', 'slash', '해일의 심판', [0.7, 1.04, 1.71, 1.95, 2.48], 1500),
+];
+export const BESTIARY = [...STAGES, ...RAID];
+
 export interface ActiveAttack {
   def: PatternDef;
   elapsed: number;
@@ -972,7 +1009,7 @@ export class DuelModel {
   partLevels: Partial<Record<ArmorPartId, number>> = {};
   /** DEV 무적 토글 — 피해를 0으로 만든다 */
   invincible = false;
-  /** 이번 러시의 스타일 — 황금갑옷 1부위 이상이면 'axe', 맨몸이면 'fist' */
+  /** 이번 러시의 스타일 — 황금도끼를 구매하면 'axe', 미보유 시 'fist' */
   rushStyle: 'axe' | 'fist' = 'axe';
   /** 설정값 — 렌더·사운드가 읽는다 */
   settings: DuelSettings = { ...DEFAULT_SETTINGS };
@@ -1022,8 +1059,10 @@ export class DuelModel {
   rushAt = -1;
   rushEndsAt = -1;
   lastSwingAt = -10;
-  /** 러시 연타 입력 판정 시각 (clock 기준 — 히트스톱으로 멈추지 않는다, DKR-05) */
+  /** 러시 시작 후 마지막 유효 타격 시각 */
   lastMashAt = -10;
+  private bufferedSwing = false;
+  private lastPressAt = -10;
   swings = 0;
   lastRushDamage = 0;
 
@@ -1065,8 +1104,12 @@ export class DuelModel {
     this.resetRun(0);
   }
 
+  get lineup() {
+    return this.mode === 'raid' ? RAID : STAGES;
+  }
+
   get stage(): StageDef {
-    return STAGES[this.stageIndex];
+    return this.lineup[this.stageIndex];
   }
 
   /** 현재 스테이지 번호 (1부터, 무한 모드는 바퀴 수를 이어 합산) */
@@ -1116,9 +1159,8 @@ export class DuelModel {
     return this.equippedParts.length;
   }
 
-  /** 1부위 이상 착용 → 황금도끼 러시 해금. 0부위(맨몸)면 아이언 피스트 러시 */
   get hasGoldenAxe(): boolean {
-    return this.equippedParts.length > 0;
+    return this.has('golden-axe');
   }
 
   hasPart(id: ArmorPartId): boolean {
@@ -1204,6 +1246,9 @@ export class DuelModel {
       return true;
     });
     const picked: ItemDef[] = [];
+    // 첫 상점에서 무기 획득 기회를 보장한다.
+    const axe = pool.findIndex(item => item.id === 'golden-axe');
+    if (axe >= 0 && this.shopsOpened === 1) picked.push(pool.splice(axe, 1)[0]);
     while (picked.length < count && pool.length > 0) {
       const i = Math.floor(this.rng() * pool.length) % pool.length;
       picked.push(pool.splice(i, 1)[0]);
@@ -1302,6 +1347,8 @@ export class DuelModel {
     this.rushEndsAt = -1;
     this.lastSwingAt = -10;
     this.lastMashAt = -10;
+    this.bufferedSwing = false;
+    this.lastPressAt = -10;
     this.swings = 0;
     this.lastRushDamage = 0;
     this.popups = [];
@@ -1339,15 +1386,16 @@ export class DuelModel {
   start(mode: DuelMode = 'normal') {
     this.resetRun(0);
     this.mode = mode;
+    this.enemyHp = this.enemyMaxHp;
     this.phase = 'fight';
     // 영구 강화: VIP 시드머니 — 스테이지 1 시작 골드
     this.gold = Math.max(0, Math.round(this.perks.startGold));
     this.nextAttackAt = this.time + this.stage.firstDelay;
     this.sound('downbeat');
-    this.addPopup(SPOT.enemy.x, SPOT.enemy.y - 210, this.stage.name + ' 등장!', 'gold', 20, 1.1);
-    this.addPopup(SPOT.dice.x, SPOT.dice.y - 200, '테소로 님, 잘 처맞겠습니다!', 'pink', 14, 1.4);
+    this.addPopup(SPOT.enemy.x, SPOT.enemy.y - 298, this.stage.name + ' 등장!', 'gold', 20, 1.1);
+    this.addPopup(SPOT.dice.x, SPOT.dice.y - 284, '좋아, 한 판 붙자!', 'gold', 14, 1.4);
     this.note(
-      (this.mode === 'endless' ? '무한 모드 시작' : '런 시작') + ' — 맨몸으로 ' + this.stage.name + '와 대결',
+      (this.mode === 'endless' ? '무한 모드 시작' : '런 시작') + ' — ' + this.stage.name + '와 대결',
       'gold',
     );
     this.emitMeta({ type: 'meet', enemy: this.stage.id, stage: this.stageNumber });
@@ -1390,7 +1438,7 @@ export class DuelModel {
   /** 상점을 닫고 다음 스테이지로 (입력 락 중에는 무시) */
   nextStage() {
     if (this.phase !== 'shop' || this.inputLocked) return;
-    if (this.stageIndex >= STAGES.length - 1) {
+    if (this.stageIndex >= this.lineup.length - 1) {
       if (this.mode === 'endless') {
         // 무한 모드: 루피 다음은 다시 프랑키, 한 바퀴마다 단단해진다
         this.cycle++;
@@ -1430,6 +1478,8 @@ export class DuelModel {
     this.rushEndsAt = -1;
     this.lastSwingAt = -10;
     this.lastMashAt = -10;
+    this.bufferedSwing = false;
+    this.lastPressAt = -10;
     this.swings = 0;
     this.tauntCooldownUntil = -1;
     this.tauntAt = -10;
@@ -1442,7 +1492,7 @@ export class DuelModel {
     this.enemyDownAt = -1;
     this.nextAttackAt = this.time + def.firstDelay;
     this.sound('downbeat');
-    this.addPopup(SPOT.enemy.x, SPOT.enemy.y - 210, def.name + ' 등장!', 'gold', 20, 1.1);
+    this.addPopup(SPOT.enemy.x, SPOT.enemy.y - 298, def.name + ' 등장!', 'gold', 20, 1.1);
     this.note('스테이지 ' + (this.stageIndex + 1) + ' — ' + def.name + ' 등장', 'gold');
     this.emitMeta({ type: 'meet', enemy: def.id, stage: this.stageNumber });
   }
@@ -1534,8 +1584,7 @@ export class DuelModel {
     this.activeAttack = null;
     this.enemyStaggerUntil = -1;
     const line = TAUNT_LINES[Math.floor(this.rng() * TAUNT_LINES.length) % TAUNT_LINES.length];
-    this.addPopup(SPOT.dice.x - 4, SPOT.dice.y - 232, line, 'pink', 15, 0.9);
-    this.addBurst('heart', SPOT.dice.x - 70, SPOT.dice.y - 122, 'pink', 0, 46);
+    this.addPopup(SPOT.dice.x - 4, SPOT.dice.y - 282, line, 'pink', 15, 0.9);
     if (this.has('carina')) {
       this.enemyVulnUntil = this.time + RULES.carinaVulnTime;
       this.addPopup(SPOT.enemy.x, SPOT.enemy.y - 214, '유혹! 받는 피해 +25%', 'pink', 15, 1.0);
@@ -1572,19 +1621,19 @@ export class DuelModel {
   rushDamageMult() {
     const armor = this.armorStats.rushDamageMult;
     const guild = this.has('guild-tesoro') ? 1 + Math.floor(this.gold / 10) * 0.05 : 1;
-    return armor * guild;
+    return armor * guild * (this.hasGoldenAxe ? 1.25 : 1);
   }
 
-  /**
-   * 필살기 러시 발동 — 기모찌 100%에서만.
-   * 황금갑옷을 1부위 이상 착용했으면 '황금도끼 러시!', 맨몸(0부위)이면 '아이언 피스트 러시!'
-   * (주사위 박치기 피니시)로 갈린다. 맨몸일 때는 도끼·도끼 참격·黄金の斧 보이스가 나오지 않는다.
-   */
   startRush(): boolean {
     if (!this.canRush) return false;
     const useAxe = this.hasGoldenAxe;
     this.rushStyle = useAxe ? 'axe' : 'fist';
     this.rushing = true;
+    this.hitstop = 0;
+    this.bursts = this.bursts.filter(b => b.kind !== 'heart' && b.kind !== 'naked');
+    this.swingsFx = [];
+    this.popups = [];
+    this.hurtUntil = this.time;
     this.rushAt = this.time;
     this.rushEndsAt = this.time + this.rushDuration;
     this.activeAttack = null;
@@ -1593,6 +1642,8 @@ export class DuelModel {
     this.swings = 0;
     this.lastSwingAt = -10;
     this.lastMashAt = -10;
+    this.bufferedSwing = false;
+    this.lastPressAt = -10;
     this.stats.rushes++;
     this.kimochi = 0;
     this.rushGuardUntil = this.time + (this.has('maso-lung') ? RULES.rushGuardTime : 0);
@@ -1604,30 +1655,33 @@ export class DuelModel {
       this.addPopup(SPOT.dice.x + 4, SPOT.dice.y - 236, '황금도끼 러시!!', 'gold', 26, 1.2);
       this.addBurst('gold', SPOT.dice.x, SPOT.dice.y - 96, 'gold', 0, 90);
       this.addBurst('shock', SPOT.dice.x + 20, SPOT.dice.y - 104, 'gold', 0, 90);
-      this.addBurst('heart', SPOT.dice.x + 72, SPOT.dice.y - 110, 'pink', 0, 60);
-      this.addPopup(SPOT.dice.x, SPOT.dice.y - 258, '테소로 님의 갑옷이 빛난다!', 'gold', 12, 1.1);
+      this.addPopup(SPOT.dice.x, SPOT.dice.y - 278, '좋아! 이번엔 내 차례다!', 'gold', 12, 1.1);
       this.sound('rushStart');
     } else {
       this.addPopup(SPOT.dice.x + 4, SPOT.dice.y - 236, '아이언 피스트 러시!!', 'white', 26, 1.2);
-      this.addPopup(SPOT.dice.x + 4, SPOT.dice.y - 210, '주사위 박치기 피니시!', 'teal', 14, 1.3);
+      this.addPopup(SPOT.dice.x + 4, SPOT.dice.y - 282, '주사위 박치기 피니시!', 'teal', 14, 1.3);
       this.addBurst('fist', SPOT.dice.x, SPOT.dice.y - 100, 'white', 0, 84);
       this.addBurst('shock', SPOT.dice.x + 20, SPOT.dice.y - 104, 'teal', 0, 84);
       this.sound('fistRushStart');
     }
-    this.note(useAxe ? '황금도끼 러시!!' : '맨몸 필살기 — 아이언 피스트 러시!', useAxe ? 'gold' : 'white');
+    this.note(useAxe ? '황금도끼 러시!!' : '주먹 필살기 — 아이언 피스트 러시!', useAxe ? 'gold' : 'white');
     return true;
   }
 
-  /**
-   * 러시 중 연타. 쿨다운 안의 입력은 무시된다.
-   * DKR-05: 입력 쿨다운은 히트스톱에 멈추지 않는 clock 으로 판정한다.
-   * (히트스톱으로 멈추는 time 으로 판정하면 빠른 연타일수록 입력 간격 중
-   *  히트스톱 몫이 깎여 타격 수가 오히려 줄어드는 역전이 났다)
-   */
+  // 다음 타격까지 입력을 하나만 보관한다. 같은 프레임에 중복된 입력은 버린다.
   mash(): boolean {
-    if (!this.rushing || this.phase !== 'fight') return false;
-    if (this.clock - this.lastMashAt < RULES.rushSwingGap) return false;
-    this.lastMashAt = this.clock;
+    if (!this.rushing || this.phase !== 'fight' || this.lastPressAt === this.time) return false;
+    this.lastPressAt = this.time;
+    if (this.time + 1e-8 < this.lastMashAt + RULES.rushSwingGap) {
+      this.bufferedSwing = true;
+      return false;
+    }
+    return this.performSwing(this.time);
+  }
+
+  private performSwing(at: number) {
+    this.bufferedSwing = false;
+    this.lastMashAt = at;
     this.lastSwingAt = this.time;
     this.swings++;
     this.stats.swings++;
@@ -1639,13 +1693,13 @@ export class DuelModel {
   }
 
   private swingStrike(dmg: number) {
-    const angle = -1.2 + ((this.swings * 2.399963) % 2.4) - 1.2;
+    const angle = (this.swings * 1.483) % 2.4 - 1.2;
     this.swingsFx.push({ at: this.time, index: this.swings, angle, power: dmg });
     this.swingsFx = this.swingsFx.filter(s => this.time - s.at < 0.26).slice(-12);
     const useAxe = this.rushStyle === 'axe';
     this.hitEnemy(dmg, useAxe ? 'axe' : 'fist', angle);
     if (this.phase !== 'fight') return;
-    this.hitstop = Math.max(this.hitstop, 0.045);
+
     // 연타가 이어질수록 카메라가 더 거세게 떨린다
     this.shake = Math.max(this.shake, 5 + Math.min(7, this.swings / 5));
     const e = SPOT.enemy;
@@ -1653,7 +1707,6 @@ export class DuelModel {
     if (this.swings % 3 === 0) {
       this.addBurst(useAxe ? 'axe' : 'fist', e.x, e.y - 104, useAxe ? 'white' : 'teal', angle + 0.9, 88);
     }
-    if (this.has('axe-overload')) this.addBurst('heart', SPOT.enemy.x - 62, SPOT.enemy.y - 112, 'pink', 0, 54);
     if (this.has('pain-vamp')) {
       this.hp = Math.min(this.maxHp, this.hp + 1);
       this.addPopup(SPOT.dice.x + 96, SPOT.dice.y - 150, '+1', 'teal', 11, 0.4);
@@ -1724,7 +1777,7 @@ export class DuelModel {
     this.popups = this.popups.filter(p => this.clock - p.at < p.life);
     this.bursts = this.bursts.filter(b => this.clock - b.at < 1.0);
     if (this.phase !== 'fight') return;
-    if (this.hitstop > 0) {
+    if (this.hitstop > 0 && !this.rushing) {
       this.hitstop = Math.max(0, this.hitstop - dt);
       return;
     }
@@ -1740,7 +1793,9 @@ export class DuelModel {
     }
 
     if (this.rushing) {
-      if (this.time >= this.rushEndsAt) this.endRush();
+      const due = this.lastMashAt + RULES.rushSwingGap;
+      if (this.bufferedSwing && due < this.rushEndsAt && this.time + 1e-8 >= due) this.performSwing(due);
+      if (this.rushing && this.time + 1e-8 >= this.rushEndsAt) this.endRush();
       return;
     }
 
@@ -2008,16 +2063,17 @@ export class DuelModel {
     const useAxe = this.rushStyle === 'axe';
     this.rushing = false;
     this.rushAt = -1;
-    this.rushEndsAt = -1;
+    this.rushEndsAt = this.time;
     this.kimochi = 0;
+    const totalSwings = this.swings;
     this.swings = 0;
     if (!bossAlive) return;
-    const bonus = Math.min(RULES.rushFinisherMaxBonus, this.stats.swings);
+    const bonus = Math.min(RULES.rushFinisherMaxBonus, totalSwings);
     const dmg = Math.max(1, Math.round((RULES.rushFinisher + bonus) * this.rushDamageMult()));
     this.swingsFx.push({ at: this.time, index: 0, angle: 1.7, power: 2.5 });
     this.hitEnemy(dmg, useAxe ? 'finisher' : 'headbutt', 1.7);
     if (this.phase !== 'fight') return;
-    this.hitstop = Math.max(this.hitstop, 0.28);
+    this.hitstop = Math.max(this.hitstop, 0.18);
     this.shake = Math.max(this.shake, 20);
     this.flash = Math.max(this.flash, 0.52);
     this.flashTone = useAxe ? 'gold' : 'teal';
@@ -2039,17 +2095,16 @@ export class DuelModel {
     this.enemyHp = Math.max(0, this.enemyHp - final);
     this.stats.damageDealt += final;
     this.enemyHurtUntil = this.time + 0.16;
+    if (kind !== 'bonus') this.popups = this.popups.filter(p => p.x < SPOT.enemy.x - 45 || !p.text.startsWith('−'));
     if (kind === 'finisher') {
       this.addPopup(e.x, e.y - 208, '−' + final, 'gold', 32, 1.2);
       this.addBurst('finisher', e.x, e.y - 108, 'gold', angle, 150);
       this.addBurst('gold', e.x, e.y - 108, 'gold', angle, 150);
       this.addBurst('shock', e.x, e.y - 108, 'gold', 0, 150);
-      this.addBurst('heart', e.x, e.y - 108, 'pink', 0, 110);
     } else if (kind === 'headbutt') {
       this.addPopup(e.x, e.y - 208, '−' + final, 'teal', 32, 1.2);
       this.addBurst('headbutt', e.x, e.y - 108, 'teal', angle, 150);
       this.addBurst('shock', e.x, e.y - 108, 'white', 0, 140);
-      this.addBurst('heart', e.x, e.y - 108, 'pink', 0, 100);
     } else if (kind === 'bonus') {
       this.addPopup(e.x - 20 + Math.sin(this.time * 40) * 14, e.y - 176, '−' + final, 'teal', 18, 0.65);
       this.addBurst('shock', e.x, e.y - 96, 'teal', 0, 70);
@@ -2116,12 +2171,11 @@ export class DuelModel {
       this.maxHp += RULES.champagneMaxHp;
       this.hp = Math.min(this.maxHp, this.hp + RULES.champagneHeal);
       this.addPopup(SPOT.dice.x + 2, SPOT.dice.y - 232, '샴페인! HP +' + RULES.champagneHeal + ' · 최대 HP +' + RULES.champagneMaxHp, 'gold', 14, 1.4);
-      this.addBurst('heart', SPOT.dice.x + 70, SPOT.dice.y - 120, 'gold', 0, 50);
       this.note('그란 테소로 샴페인 — HP ' + this.hp + '/' + this.maxHp, 'gold');
     }
 
-    if (this.stageIndex >= STAGES.length - 1 && this.mode !== 'endless') {
-      // 4단계 루피 격파 → 완전 클리어. 자동 루프하지 않고 승리 화면으로.
+    if (this.stageIndex >= this.lineup.length - 1 && this.mode !== 'endless') {
+      // 일반·외해 마지막 상대 격파 → 완전 클리어. 자동 루프하지 않고 승리 화면으로.
       this.phase = 'win';
       this.rushAt = -1;
       this.rushEndsAt = -1;
