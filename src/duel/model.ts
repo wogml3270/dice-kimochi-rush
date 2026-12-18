@@ -1513,7 +1513,8 @@ export class DuelModel {
     const moan = MOANS[Math.floor(this.time * 7 + this.stats.naked) % MOANS.length];
     if (this.clock - this.lastMoanAt > 0.28) {
       this.lastMoanAt = this.clock;
-      this.addPopup(SPOT.dice.x - 6, SPOT.dice.y - 238, moan, 'pink', taunt ? 26 : weight === 'heavy' ? 23 : 19, 0.95);
+      const sway = this.stats.naked % 2 ? 26 : -26;
+      this.addPopup(SPOT.dice.x + sway, SPOT.dice.y - 240 - (this.stats.naked % 3) * 14, moan, 'pink', taunt ? 26 : weight === 'heavy' ? 23 : 19, 0.95);
       this.sound('kimochi');
     }
     this.addPopup(SPOT.dice.x + 106, SPOT.dice.y - 156, '기모찌 +' + gain, 'gold', 15, 0.85);

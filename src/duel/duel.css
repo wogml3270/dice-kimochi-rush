@@ -563,7 +563,7 @@
   .du-rail--player { grid-area: player; }
   .du-rail--enemy { grid-area: enemy; }
   .du-main { grid-area: main; }
-  .du-stage { aspect-ratio: 4 / 3; min-height: 440px; }
+  .du-stage { aspect-ratio: 16 / 9; min-height: 420px; }
   .du-head h1 { font-size: 34px; }
   .du-head__wallet b { font-size: 18px; }
   .du-controls { max-width: 520px; margin: 0 auto; width: 100%; }
