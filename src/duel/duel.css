@@ -605,6 +605,10 @@
   .du-offer { min-height: 0; }
   .du-shop__foot { justify-content: stretch; }
   .du-shop__foot > * { flex: 1; }
+  /* 2026-12-18 QA(DKR-03): 폰 한 화면에 무대와 조작 버튼이 함께 들어오도록 아래 정보 더미를 덜어낸다 */
+  .du-panel--items:has(.du-empty) { display: none; }
+  .du-legend,
+  .du-footer { display: none; }
 }
 
 /* 390×844 폰 프레임 프리뷰 (?phone) — 실제 모바일 뷰포트와 같은 폭에서 레이아웃 확인 */
@@ -847,4 +851,143 @@
   .du-rush-fab__text b { font-size: 14px; }
   .du-rush-fab__text small { font-size: 9px; }
   .du-rush-fab__text kbd { font-size: 9px; padding: 0 4px; }
+}
+
+/* ═════════════ 2026-12-18 QA 수정(DKR-03): 좁은·낮은 화면에서 스크롤 없이 전투 + 조작 ═════════════ */
+
+/* ── 320×568 같은 소형 세로 화면: 헤더·상태 영역을 압축해 캔버스와 패기·도발 버튼을 한 화면에 ── */
+@media (max-width: 380px) {
+  .duel {
+    --du-board: 100%;
+    padding: max(6px, env(safe-area-inset-top)) 6px max(5px, env(safe-area-inset-bottom));
+  }
+  .duel__shell { width: 100%; gap: 5px; }
+  .du-head { flex-wrap: nowrap; align-items: center; gap: 6px; }
+  .du-head__brand { flex: 1 1 auto; }
+  .du-kicker { display: none; }
+  .du-head h1 { font-size: 18px; gap: 6px; margin: 0; }
+  .du-stage-no { font-size: 8.5px; padding: 1px 4px; }
+  .du-head__wallet { margin-left: 0; padding: 2px 6px; gap: 4px; }
+  .du-head__wallet span { display: none; }
+  .du-head__wallet b { font-size: 13px; }
+  .du-head__wallet i { max-width: 72px; font-size: 8.5px; padding-left: 4px; }
+  .du-head__tools button { min-height: 26px; font-size: 9px; padding: 0 5px; }
+
+  .du-panel { padding: 5px 6px; gap: 3px; }
+  .du-panel__head { display: none; }
+  /* 아직 아무것도 못 샀을 때의 "맨몸이다" 안내는 접어서 세로 공간을 아낀다 */
+  .du-panel--items:has(.du-empty) { display: none; }
+  .du-bar { gap: 1px; }
+  .du-bar__cap { font-size: 8.5px; }
+  .du-bar__track { height: 7px; }
+
+  .du-boss { padding: 3px 6px 4px; gap: 2px; }
+  .du-boss__name { font-size: 10px; gap: 4px; }
+  .du-boss__name b { font-size: 12px; }
+  .du-boss__name em { display: none; }
+  .du-next { font-size: 9.5px; }
+  .du-boss__pips i { width: 10px; height: 3px; }
+
+  .du-call { min-height: 22px; padding: 2px 6px; font-size: 10px; }
+  .du-btn { min-height: 54px; font-size: 16px; }
+  .du-btn small { font-size: 9px; }
+
+  .du-rail--enemy,
+  .du-legend,
+  .du-footer { display: none; }
+}
+
+/* ── 844×390 같은 모바일 가로(낮은 viewport): 무대·HUD·조작을 양옆으로 나눠 한 화면에 ── */
+@media (orientation: landscape) and (max-height: 520px) {
+  .duel {
+    --du-board: 100%;
+    padding: max(5px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(5px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  .duel__shell { width: 100%; gap: 4px; }
+  .du-kicker { display: none; }
+  .du-head { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .du-head__brand { flex: 1 1 auto; display: flex; align-items: baseline; gap: 8px; }
+  .du-head h1 { font-size: 17px; margin: 0; }
+  .du-stage-no { font-size: 8.5px; padding: 1px 4px; }
+  .du-head__wallet { margin-left: 0; padding: 2px 7px; gap: 5px; }
+  .du-head__wallet span { display: none; }
+  .du-head__wallet b { font-size: 13px; }
+  .du-head__wallet i { max-width: 132px; font-size: 9px; }
+  .du-head__tools button { min-height: 24px; font-size: 9.5px; padding: 0 6px; }
+
+  .du-body {
+    display: grid;
+    grid-template-columns: 172px minmax(0, 1fr);
+    grid-template-areas: 'player main';
+    gap: 6px;
+    align-items: stretch;
+    min-height: 0;
+  }
+  .du-rail--player { grid-area: player; gap: 4px; }
+  .du-rail--enemy { display: none; }
+  .du-main {
+    grid-area: main;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 126px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'boss boss'
+      'stage ctl'
+      'call call';
+    gap: 4px;
+    min-height: 0;
+  }
+  .du-boss { grid-area: boss; padding: 3px 7px 4px; gap: 3px; }
+  .du-boss__name b { font-size: 13px; }
+  .du-boss__name em { display: none; }
+  .du-next { font-size: 10px; }
+  .du-stage { grid-area: stage; aspect-ratio: auto; height: 100%; min-height: 0; }
+  .du-call { grid-area: call; min-height: 22px; padding: 2px 7px; font-size: 10.5px; }
+  .du-controls { grid-area: ctl; grid-template-columns: 1fr; gap: 4px; width: 100%; max-width: none; }
+  .du-btn { min-height: 0; padding: 4px; font-size: 14px; }
+  .du-btn small { font-size: 8.5px; }
+
+  .du-panel { padding: 5px 6px; gap: 4px; }
+  .du-panel__head { display: none; }
+  .du-panel--items:has(.du-empty) { display: none; }
+  .du-bar__track { height: 8px; }
+  .du-items--grid { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 3px; }
+  .du-legend,
+  .du-footer { display: none; }
+}
+
+/* ── 좁은 무대의 중앙 황금도끼 버튼: 무대 너비에 맞춰 줄이고 캐릭터·MAX 배지를 가리지 않게 위쪽에 ── */
+@container (max-width: 380px) {
+  .du-rush-fab {
+    top: 5px;
+    bottom: auto;
+    transform: translateX(-50%);
+    padding: 3px 9px 3px 4px;
+    gap: 4px;
+    border-radius: 10px;
+  }
+  .du-rush-fab:active { transform: translateX(-50%) scale(0.96); }
+  .du-rush-fab::after { inset: -5px; border-radius: 13px; }
+  .du-rush-fab__icon { width: 24px; height: 24px; }
+  .du-rush-fab__text b { font-size: 12px; }
+  .du-rush-fab__text small { font-size: 8.5px; }
+  .du-rush-fab__text kbd { font-size: 8.5px; padding: 0 3px; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .du-rush-fab {
+    top: 5px;
+    bottom: auto;
+    transform: translateX(-50%);
+    padding: 3px 9px 3px 4px;
+    gap: 4px;
+    border-radius: 10px;
+  }
+  .du-rush-fab:active { transform: translateX(-50%) scale(0.96); }
+  .du-rush-fab::after { inset: -5px; border-radius: 13px; }
+  .du-rush-fab__icon { width: 24px; height: 24px; }
+  .du-rush-fab__text b { font-size: 12px; }
+  .du-rush-fab__text small { font-size: 8.5px; }
+  .du-rush-fab__text kbd { font-size: 8.5px; padding: 0 3px; }
 }

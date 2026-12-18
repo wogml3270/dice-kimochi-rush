@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ARMOR_ITEMS, DuelModel, ITEM_MAP, RULES, STAGES, type ShopOffer, type ShopTab } from './model';
+import { ARMOR_ITEMS, DuelModel, ITEM_MAP, RULES, STAGES, runShopHotkey, shopHotkey, type GuardKey, type ShopOffer, type ShopTab } from './model';
 import { drawDuel, drawFrameDebug, loadDuelArt } from './render';
 import { DuelSound } from './sound';
 import { AxeIcon, ItemIcon } from './icons';
@@ -46,6 +46,14 @@ function Bar({
   );
 }
 
+/** 키 코드 → 방어 키. Space·K·J 만 방어이고 E(황금도끼 러시)는 방어 키가 아니다 (DKR-02) */
+function guardKeyOf(code: string): GuardKey | null {
+  if (code === 'Space') return 'space';
+  if (code === 'KeyK') return 'k';
+  if (code === 'KeyJ') return 'j';
+  return null;
+}
+
 function armorLabel(tier: number) {
   return tier === 0 ? '맨몸 (기본 복장)' : tier === 1 ? '황금갑옷 1단계 · 건틀릿 & 각반' : tier === 2 ? '황금갑옷 2단계 · 황금 흉갑' : '황금갑옷 3단계 · 완전체';
 }
@@ -70,7 +78,11 @@ export default function Duel() {
       navigator.maxTouchPoints > 0,
   );
   const canvas = useRef<HTMLCanvasElement>(null);
+  /** 터치/마우스로 패기 버튼을 누르고 있는지 (키보드 방어와 별개) */
   const guardHeld = useRef(false);
+  /** 키보드 이벤트는 한 번만 등록돼야 해서, 지금 열린 상점 탭은 ref로 넘긴다 (DKR-01) */
+  const shopTabRef = useRef(shopTab);
+  shopTabRef.current = shopTab;
   const reduced = useRef(false);
   const debugSlow = useRef(1);
   const rerender = () => frame(v => v + 1);
@@ -135,9 +147,15 @@ export default function Duel() {
   };
   const guardUp = () => {
     guardHeld.current = false;
+    // 키보드 방어 키가 아직 눌려 있으면 그쪽이 방어를 이어 간다 (DKR-02)
+    if (m.guardKeys.size > 0) {
+      rerender();
+      return;
+    }
     m.releaseGuard();
     rerender();
   };
+
   const rushTap = () => {
     sound.unlock();
     if (m.rushing) m.mash();
@@ -272,20 +290,12 @@ export default function Duel() {
           return;
         }
         if (m.inputLocked) return;
-        if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
-          e.preventDefault();
-          buy(Number(e.code.slice(-1)) - 1);
-          return;
-        }
-        if (e.code === 'KeyR') {
-          e.preventDefault();
-          reroll();
-          return;
-        }
-        if (e.code === 'Enter') {
-          e.preventDefault();
-          leave();
-        }
+        // 구매(1·2·3)·리롤(R)은 VIP 탭에서만, Enter 는 두 탭 모두 (DKR-01)
+        const hotkey = shopHotkey(e.code, shopTabRef.current);
+        if (!hotkey) return;
+        e.preventDefault();
+        runShopHotkey(m, hotkey);
+        rerender();
         return;
       }
       if (m.phase === 'win' || m.phase === 'lose') {
@@ -302,6 +312,7 @@ export default function Duel() {
         if (m.phase === 'fight') tauntDown();
         return;
       }
+      const guardKey = guardKeyOf(e.code);
       const action = e.code === 'Space' || e.code === 'KeyK' || e.code === 'KeyE' || e.code === 'KeyJ';
       if (!action) return;
       e.preventDefault();
@@ -318,19 +329,19 @@ export default function Duel() {
       if (e.code === 'KeyE' || e.code === 'Space') {
         if (m.canRush) {
           m.startRush();
-          guardHeld.current = false;
           return;
         }
       }
       if (e.code === 'KeyE') return;
-      if (!e.repeat) m.pressGuard();
-      guardHeld.current = true;
+      if (e.repeat) return;
+      // Space·K·J 는 각각 따로 추적해, 하나를 떼도 다른 키가 눌려 있으면 방어가 유지된다 (DKR-02)
+      if (guardKey) m.pressGuardKey(guardKey);
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space' || e.code === 'KeyK' || e.code === 'KeyE' || e.code === 'KeyJ') {
-        guardHeld.current = false;
-        m.releaseGuard();
-      }
+      // E(황금도끼 러시)는 방어 키가 아니다 — 떼도 방어 자세를 건드리지 않는다 (DKR-02)
+      const guardKey = guardKeyOf(e.code);
+      if (!guardKey) return;
+      m.releaseGuardKey(guardKey);
     };
     const hide = () => {
       if (m.phase === 'fight') {

@@ -33,6 +33,12 @@ export type ShopTab = ItemShop;
 export type FxTone = 'gold' | 'blue' | 'red' | 'white' | 'teal' | 'pink';
 export type HintTone = 'idle' | 'blue' | 'red' | 'gold' | 'pink';
 export type GuardResult = 'just' | 'normal' | 'none';
+
+/**
+ * 방어(무장색 패기)에 쓰이는 키. E는 황금도끼 러시 전용이라 여기 들어오지 않는다.
+ * 키마다 따로 추적해야 K를 누른 채 E를 떼도 방어가 풀리지 않는다 (DKR-02).
+ */
+export type GuardKey = 'space' | 'k' | 'j';
 export type ItemTone = 'gold' | 'pink' | 'blue' | 'red' | 'teal';
 
 export type Sound =
@@ -761,6 +767,8 @@ export class DuelModel {
   shopsOpened = 0;
 
   guardHeld = false;
+  /** 현재 눌려 있는 방어 키 — 남은 키가 없을 때만 방어를 내린다 (DKR-02) */
+  readonly guardKeys = new Set<GuardKey>();
   guardPressAt = -10;
   /** 탭 입력도 최소 0.26초는 자세가 유지된다(모바일 탭 대응) */
   guardHoldUntil = -1;
@@ -943,6 +951,7 @@ export class DuelModel {
     this.enemyVulnUntil = -1;
     this.turtleUsed = false;
     this.guardHeld = false;
+    this.guardKeys.clear();
     this.guardPressAt = -10;
     this.guardHoldUntil = -1;
     this.guardBrokenUntil = -1;
@@ -1030,6 +1039,7 @@ export class DuelModel {
     this.kimochi = 0;
     this.haki = 100;
     this.guardHeld = false;
+    this.guardKeys.clear();
     this.guardPressAt = -10;
     this.guardHoldUntil = -1;
     this.guardBrokenUntil = -1;
@@ -1063,6 +1073,9 @@ export class DuelModel {
   pause() {
     if (this.phase !== 'fight') return;
     this.guardHeld = false;
+    this.guardKeys.clear();
+    // 일시정지하면 탭 유지(0.26초)도 끝난 것으로 본다 — 다시 시작할 때 방어가 살아나면 안 된다
+    this.guardHoldUntil = -1;
     this.phase = 'paused';
   }
 
@@ -1093,8 +1106,30 @@ export class DuelModel {
     return true;
   }
 
+  /** 방어를 완전히 내린다 (터치 버튼 해제·일시정지·화면 이탈 등) */
   releaseGuard() {
+    this.guardKeys.clear();
     this.guardHeld = false;
+  }
+
+  /**
+   * 방어 키 하나를 눌렀다 — 키를 Set에 넣고 패기를 편다.
+   * 이미 다른 방어 키가 눌려 있어도 그대로 방어 자세가 유지된다 (DKR-02).
+   */
+  pressGuardKey(key: GuardKey): boolean {
+    const ok = this.pressGuard();
+    if (ok) this.guardKeys.add(key);
+    else this.guardKeys.delete(key);
+    return ok;
+  }
+
+  /**
+   * 방어 키 하나를 뗐다 — 아직 다른 방어 키가 눌려 있으면 방어를 유지하고,
+   * 마지막 방어 키가 떨어질 때만 내린다 (DKR-02).
+   */
+  releaseGuardKey(key: GuardKey) {
+    this.guardKeys.delete(key);
+    if (this.guardKeys.size === 0) this.guardHeld = false;
   }
 
   setGuard(on: boolean) {
@@ -1117,6 +1152,7 @@ export class DuelModel {
     this.tauntAt = this.time;
     this.stats.taunts++;
     this.guardHeld = false;
+    this.guardKeys.clear();
     this.activeAttack = null;
     this.enemyStaggerUntil = -1;
     const line = TAUNT_LINES[Math.floor(this.rng() * TAUNT_LINES.length) % TAUNT_LINES.length];
@@ -1169,6 +1205,7 @@ export class DuelModel {
     this.rushEndsAt = this.time + this.rushDuration;
     this.activeAttack = null;
     this.guardHeld = false;
+    this.guardKeys.clear();
     this.swings = 0;
     this.lastSwingAt = -10;
     this.stats.rushes++;
@@ -1555,6 +1592,8 @@ export class DuelModel {
 
   private breakGuard() {
     this.guardHeld = false;
+    // 패기가 바닥나 방어가 깨지면 눌려 있던 키도 모두 무효 — 다시 눌러야 선다
+    this.guardKeys.clear();
     this.guardHoldUntil = -1;
     this.haki = 0;
     if (this.guardBroken) return;
@@ -1728,5 +1767,41 @@ export class DuelModel {
     }
     if (this.canTaunt) return { text: '도발로 강공격을 끌어내 기모찌를 두 배로!', tone: 'pink' };
     return { text: '맨몸 피격 = 기모찌 폭발. 예고 링이 끝나면 그냥 맞아라.', tone: 'idle' };
+  }
+}
+
+// ─────────────────────────── 상점 단축키 (DKR-01) ───────────────────────────
+
+export type ShopHotkey = 'buy1' | 'buy2' | 'buy3' | 'reroll' | 'leave';
+
+/**
+ * 상점 단축키 판정.
+ * 구매(1·2·3)와 리롤(R)은 [🎰 VIP 상점] 탭에서만 동작한다 — [👑 황금갑옷] 탭에서는
+ * 키를 눌러도 골드·상품·보유 아이템이 그대로다 (DKR-01).
+ * 다음 스테이지(Enter)는 두 탭 모두에서 동작한다.
+ */
+export function shopHotkey(code: string, tab: ShopTab): ShopHotkey | null {
+  if (code === 'Enter') return 'leave';
+  if (tab !== 'vip') return null;
+  if (code === 'Digit1') return 'buy1';
+  if (code === 'Digit2') return 'buy2';
+  if (code === 'Digit3') return 'buy3';
+  if (code === 'KeyR') return 'reroll';
+  return null;
+}
+
+/** 상점 단축키 실행 — 화면과 테스트가 같은 경로를 지나간다. */
+export function runShopHotkey(m: DuelModel, hotkey: ShopHotkey): boolean {
+  switch (hotkey) {
+    case 'buy1':
+      return m.buyOffer(0);
+    case 'buy2':
+      return m.buyOffer(1);
+    case 'buy3':
+      return m.buyOffer(2);
+    case 'reroll':
+      return m.reroll();
+    case 'leave':
+      return m.leaveShop();
   }
 }
