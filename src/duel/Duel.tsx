@@ -35,9 +35,10 @@ import {
 import { drawDuel, drawFrameDebug, loadDuelArt } from './render';
 import { DuelSound } from './sound';
 import { AxeIcon, FistIcon, ItemIcon } from './icons';
-import Lobby, { SettingsPanel } from './Lobby';
+import Lobby, { SettingsPanel, type LobbyTab } from './Lobby';
 import GuideModal from './GuideModal';
 import DevPanel from './DevPanel';
+import { canDispatchLobbyStart, hasOpenDialog } from './input';
 import './duel.css';
 
 type Vars = CSSProperties & Record<`--${string}`, string>;
@@ -192,6 +193,8 @@ export default function Duel() {
   devOpenRef.current = showDev;
   const gachaRef = useRef<GachaState | null>(null);
   gachaRef.current = gacha;
+  /** 로비 활성 탭 — '게임 시작' 탭이 아닐 때는 글로벌 Enter 시작을 막는다 (DKR-08) */
+  const lobbyTabRef = useRef<LobbyTab>('sortie');
   const reduced = useRef(false);
   const debugSlow = useRef(1);
   const rerender = () => frame(v => v + 1);
@@ -628,11 +631,32 @@ export default function Duel() {
         return;
       }
       if (guideOpenRef.current || settingsOpenRef.current) return;
+      // DKR-07: 도감 등 어떤 모달이라도 열려 있으면 글로벌 단축키를 막는다 (Esc·닫기로만 빠져나온다)
+      if (hasOpenDialog(document)) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (m.phase === 'intro') {
-        if (e.code === 'Enter' && !e.repeat) {
-          e.preventDefault();
-          startRun();
+        // DKR-07/08: 모달·버튼 포커스·다른 탭에서는 글로벌 시작 키가 동작하지 않는다.
+        // 포커스된 버튼은 브라우저 기본 Enter/Space 동작(클릭)에 맡긴다.
+        const canStart = canDispatchLobbyStart({
+          phase: m.phase,
+          tab: lobbyTabRef.current,
+          target: e.target,
+          dialogOpen: hasOpenDialog(document),
+          repeat: e.repeat,
+        });
+        if (e.code === 'Enter') {
+          if (canStart) {
+            e.preventDefault();
+            startRun();
+          }
+          return;
+        }
+        if (e.code === 'Space' || e.code === 'KeyK' || e.code === 'KeyE' || e.code === 'KeyJ') {
+          if (canStart) {
+            e.preventDefault();
+            sound.unlock();
+            startRun();
+          }
           return;
         }
       }
@@ -670,11 +694,9 @@ export default function Duel() {
       if (!action) return;
       e.preventDefault();
       sound.unlock();
-      if (m.phase !== 'fight') {
-        // 인트로에서만 시작 키 허용 (전투 중 연타로 승리 화면이 새 런으로 넘어가지 않게)
-        if (m.phase === 'intro' && !e.repeat) startRun();
-        return;
-      }
+      if (m.phase !== 'fight') return;
+      // DKR-06: 키보드 자동 반복(e.repeat)은 직접 연타가 아니므로 러시 연타·필살기·방어 어디에도 인정하지 않는다
+      if (e.repeat) return;
       if (m.rushing) {
         m.mash();
         return;
@@ -686,7 +708,6 @@ export default function Duel() {
         }
       }
       if (e.code === 'KeyE') return;
-      if (e.repeat) return;
       // Space·K·J 는 각각 따로 추적해, 하나를 떼도 다른 키가 눌려 있으면 방어가 유지된다 (DKR-02)
       if (guardKey) m.pressGuardKey(guardKey);
     };
@@ -758,6 +779,9 @@ export default function Duel() {
           onBuyUpgrade={buyUpgrade}
           onResetUpgrades={resetUpgrades}
           onTogglePart={togglePart}
+          onTabChange={tab => {
+            lobbyTabRef.current = tab;
+          }}
           onOpenGuide={openGuide}
           onOpenSettings={openSettingsModal}
           onOpenDev={() => {
@@ -807,7 +831,8 @@ export default function Duel() {
         const level = m.partLevels[part.id] ?? 1;
         const cost = armorPartUpgradeCost(part.id, level);
         const maxed = level >= RULES.armorPartMaxLevel;
-        const canUpgrade = unlocked && !locked && cost !== null && m.gold >= cost;
+        // DKR-09: 미착용 부위는 강화할 수 없다 — 버튼을 비활성화하고 안내 문구를 보여준다
+        const canUpgrade = unlocked && equipped && !locked && cost !== null && m.gold >= cost;
         return (
           <li
             key={part.id}
@@ -837,6 +862,10 @@ export default function Duel() {
                   </button>
                   {maxed ? (
                     <span className="du-tier__need">강화 MAX</span>
+                  ) : !equipped ? (
+                    <button type="button" disabled title="착용 후 강화 가능">
+                      착용 후 강화 가능
+                    </button>
                   ) : (
                     <button type="button" disabled={!canUpgrade} onClick={() => upgradePart(part.id)}>
                       {locked ? '준비 중…' : m.gold < (cost ?? 0) ? '골드 부족' : `강화 ${cost} G`}

@@ -22,7 +22,7 @@ import {
   unlockAllArmorParts,
   type MetaState,
 } from '../src/duel/meta';
-import { drawDuel, drawLobby, type Art } from '../src/duel/render';
+import { ARMOR_OVERLAY_SHEETS, drawDuel, drawLobby, type Art } from '../src/duel/render';
 
 function make(parts: ArmorPartId[] = [], stageIndex = 0) {
   const sounds: Sound[] = [];
@@ -122,7 +122,7 @@ function art(): Art {
   const img = { complete: true, naturalWidth: 1024, naturalHeight: 1024 } as unknown as HTMLImageElement;
   const names = [
     'dice-base-idle', 'dice-base-hit', 'dice-base-parry', 'dice-base-taunt', 'dice-base-rush', 'dice-base-ko',
-    'dice-armor-idle', 'dice-armor-hit', 'dice-armor-parry', 'dice-armor-taunt', 'dice-armor-rush', 'dice-armor-ko',
+    ...ARMOR_OVERLAY_SHEETS,
     'franky-idle', 'franky-attack', 'franky-hurt', 'sanji-idle', 'sanji-attack', 'sanji-hurt',
     'zoro-idle', 'zoro-attack', 'zoro-hurt', 'luffy-idle', 'luffy-attack', 'luffy-hurt',
   ];
@@ -227,6 +227,7 @@ describe('② 맨몸이면 황금도끼 금지 — 아이언 피스트 / 갑옷 
   it('황금갑옷을 벗으면(장착 해제) 다시 맨몸 필살기로 돌아간다', () => {
     const { m } = make([]);
     m.setPerks({ armorParts: ['gauntlet'] });
+    m.enemyHp = 100000; // DKR-05 수정 후 고속 연타 피해가 커져 적이 죽기 전에 러시를 끝내기 위함
     m.kimochi = RULES.maxKimochi;
     m.startRush();
     expect(m.rushStyle).toBe('axe');

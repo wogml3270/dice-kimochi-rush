@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DuelModel, RULES, STAGES } from '../src/duel/model';
-import { drawDuel, drawLobby, type Art } from '../src/duel/render';
+import { ARMOR_OVERLAY_SHEETS, drawDuel, drawLobby, type Art } from '../src/duel/render';
 
 /** 캔버스 2D 컨텍스트 목 — 그리기 호출이 예외 없이 끝나는지 확인한다. */
 function mockCtx(): { ctx: CanvasRenderingContext2D; calls: string[] } {
@@ -80,12 +80,7 @@ function art(): Art {
     'dice-base-taunt',
     'dice-base-rush',
     'dice-base-ko',
-    'dice-armor-idle',
-    'dice-armor-hit',
-    'dice-armor-parry',
-    'dice-armor-taunt',
-    'dice-armor-rush',
-    'dice-armor-ko',
+    ...ARMOR_OVERLAY_SHEETS,
     'franky-idle',
     'franky-attack',
     'franky-hurt',

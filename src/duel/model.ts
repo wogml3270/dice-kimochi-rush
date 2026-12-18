@@ -233,6 +233,14 @@ export const GOLD_REWARDS = {
   runEndWin: 10,
 } as const;
 
+/**
+ * 패배 시 지급하는 런 종료 골드 — 1 + (도달 스테이지 − 1) × 2 (1·2·3·4스테이지 → 1·3·5·7G).
+ * 가이드 문구와 실제 계산은 이 함수 하나를 기준으로 삼는다 (DKR-10).
+ */
+export function runEndLoseGold(stageNumber: number): number {
+  return GOLD_REWARDS.runEndLoseBase + Math.max(0, stageNumber - 1) * GOLD_REWARDS.runEndLosePerStage;
+}
+
 /** DuelModel 에서 로비 메타(localStorage)로 보내는 이벤트 */
 export type MetaEvent =
   | { type: 'gold'; amount: number; reason: 'defeat' | 'clear' | 'runEnd' }
@@ -1014,6 +1022,8 @@ export class DuelModel {
   rushAt = -1;
   rushEndsAt = -1;
   lastSwingAt = -10;
+  /** 러시 연타 입력 판정 시각 (clock 기준 — 히트스톱으로 멈추지 않는다, DKR-05) */
+  lastMashAt = -10;
   swings = 0;
   lastRushDamage = 0;
 
@@ -1081,11 +1091,14 @@ export class DuelModel {
       this.equippedParts = [...new Set(perks.armorParts)].filter(isArmorPartId);
     }
     if (this.phase !== 'intro') {
-      // 상점에서 흉갑을 새로 장착/해제하면 최대 체력도 그 차이만큼 따라 움직인다
+      // 상점에서 흉갑을 새로 장착/해제하면 최대 체력도 그 차이만큼 따라 움직인다.
+      // DKR-04: 착탈은 최대 체력만 조정한다 — 장착 시 현재 체력을 함께 올리면
+      // 벗었다 입을 때마다 무료 회복이 무한 반복되므로, 해제로 줄어든 새 상한을
+      // 넘는 만큼만 깎고 장착 시에는 현재 체력을 그대로 둔다.
       const delta = this.armorMaxHpBonus - prevArmorHp;
       if (delta !== 0) {
         this.maxHp = Math.max(1, this.maxHp + delta);
-        this.hp = clamp(this.hp + Math.max(0, delta), 1, this.maxHp);
+        this.hp = Math.min(this.hp, this.maxHp);
       }
     }
   }
@@ -1214,8 +1227,9 @@ export class DuelModel {
     this.partLevels = { ...this.partLevels, [id]: level + 1 };
     const delta = this.armorMaxHpBonus - prevHp;
     if (delta !== 0) {
+      // DKR-04: 강화로 최대 체력만 오른다 — 현재 체력은 상한을 넘지 않게만 맞춘다
       this.maxHp += delta;
-      this.hp = Math.min(this.maxHp, this.hp + Math.max(0, delta));
+      this.hp = Math.min(this.maxHp, this.hp);
     }
     this.sound('armor');
     this.sound('coin');
@@ -1287,6 +1301,7 @@ export class DuelModel {
     this.rushAt = -1;
     this.rushEndsAt = -1;
     this.lastSwingAt = -10;
+    this.lastMashAt = -10;
     this.swings = 0;
     this.lastRushDamage = 0;
     this.popups = [];
@@ -1414,6 +1429,7 @@ export class DuelModel {
     this.rushAt = -1;
     this.rushEndsAt = -1;
     this.lastSwingAt = -10;
+    this.lastMashAt = -10;
     this.swings = 0;
     this.tauntCooldownUntil = -1;
     this.tauntAt = -10;
@@ -1576,6 +1592,7 @@ export class DuelModel {
     this.guardKeys.clear();
     this.swings = 0;
     this.lastSwingAt = -10;
+    this.lastMashAt = -10;
     this.stats.rushes++;
     this.kimochi = 0;
     this.rushGuardUntil = this.time + (this.has('maso-lung') ? RULES.rushGuardTime : 0);
@@ -1601,10 +1618,16 @@ export class DuelModel {
     return true;
   }
 
-  /** 러시 중 연타. 쿨다운 안의 입력은 무시된다. */
+  /**
+   * 러시 중 연타. 쿨다운 안의 입력은 무시된다.
+   * DKR-05: 입력 쿨다운은 히트스톱에 멈추지 않는 clock 으로 판정한다.
+   * (히트스톱으로 멈추는 time 으로 판정하면 빠른 연타일수록 입력 간격 중
+   *  히트스톱 몫이 깎여 타격 수가 오히려 줄어드는 역전이 났다)
+   */
   mash(): boolean {
     if (!this.rushing || this.phase !== 'fight') return false;
-    if (this.time - this.lastSwingAt < RULES.rushSwingGap) return false;
+    if (this.clock - this.lastMashAt < RULES.rushSwingGap) return false;
+    this.lastMashAt = this.clock;
     this.lastSwingAt = this.time;
     this.swings++;
     this.stats.swings++;
@@ -2055,7 +2078,7 @@ export class DuelModel {
     this.flashTone = 'red';
     this.sound('lose');
     // 런 종료 보상 — 도달한 스테이지가 높을수록 칩을 더 준다
-    const runEndGold = GOLD_REWARDS.runEndLoseBase + Math.max(0, this.stageNumber - 1) * GOLD_REWARDS.runEndLosePerStage;
+    const runEndGold = runEndLoseGold(this.stageNumber);
     this.awardGold(runEndGold, 'runEnd');
     this.emitMeta({ type: 'runEnd', result: 'lose', stage: this.stageNumber, runDefeats: this.runDefeats });
   }

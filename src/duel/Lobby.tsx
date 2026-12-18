@@ -40,6 +40,8 @@ export interface LobbyProps {
   onOpenSettings: () => void;
   onOpenDev: () => void;
   onUi?: () => void;
+  /** 활성 탭 변경 알림 — Duel 의 글로벌 Enter 시작 판정에 쓴다 (DKR-08) */
+  onTabChange?: (tab: LobbyTab) => void;
 }
 
 const equippedPartsOf = (meta: MetaState): ArmorPartId[] =>
@@ -612,6 +614,7 @@ export default function Lobby({
   onOpenSettings,
   onOpenDev,
   onUi,
+  onTabChange,
 }: LobbyProps) {
   const [tab, setTab] = useState<LobbyTab>('sortie');
   const [showCodex, setShowCodex] = useState(false);
@@ -619,6 +622,9 @@ export default function Lobby({
     if (next !== tab) onUi?.();
     setTab(next);
   };
+  useEffect(() => {
+    onTabChange?.(tab);
+  }, [tab, onTabChange]);
 
   const equipped = equippedPartsOf(meta);
   const bestStage = meta.best.stage > 0 ? meta.best.stage : '-';

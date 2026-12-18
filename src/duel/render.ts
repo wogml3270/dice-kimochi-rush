@@ -4,6 +4,7 @@ import {
   SPOT,
   WORLD,
   ARMOR_PARTS,
+  ARMOR_PART_IDS,
   clamp,
   mix,
   type ActiveAttack,
@@ -45,20 +46,29 @@ function seeded(seed: number) {
 
 const base = import.meta.env.BASE_URL;
 
+/** 다이스 모션 6종 — 베이스 시트와 부위별 오버레이 시트가 같은 이름 규칙을 쓴다 */
+export const ARMOR_MOTIONS = ['idle', 'hit', 'parry', 'taunt', 'rush', 'ko'] as const;
+export type ArmorMotion = (typeof ARMOR_MOTIONS)[number];
+
+/** 부위별 오버레이를 겹치는 순서 (뒤에 올수록 위에 얹힌다) */
+export const ARMOR_DRAW_ORDER: readonly ArmorPartId[] = ['cuirass', 'greaves', 'gauntlet', 'pauldron'];
+
+export function armorSheetName(part: ArmorPartId, motion: string) {
+  return `dice-armor-${part}-${motion}`;
+}
+
+/** 부위별 투명 오버레이 시트 24장 — 베이스 시트와 같은 4×4/256 그리드에 정렬돼 있다 */
+export const ARMOR_OVERLAY_SHEETS: string[] = ARMOR_PART_IDS.flatMap(id => ARMOR_MOTIONS.map(m => armorSheetName(id, m)));
+
 /** 무대에 올리는 16프레임 스프라이트 시트 (4×4, 셀 256px) */
-export const SPRITE_SHEETS = [
+export const SPRITE_SHEETS: string[] = [
   'dice-base-idle',
   'dice-base-hit',
   'dice-base-parry',
   'dice-base-taunt',
   'dice-base-rush',
   'dice-base-ko',
-  'dice-armor-idle',
-  'dice-armor-hit',
-  'dice-armor-parry',
-  'dice-armor-taunt',
-  'dice-armor-rush',
-  'dice-armor-ko',
+  ...ARMOR_OVERLAY_SHEETS,
   'franky-idle',
   'franky-attack',
   'franky-hurt',
@@ -73,8 +83,7 @@ export const SPRITE_SHEETS = [
   'luffy-hurt',
 ] as const;
 
-export type SheetName = (typeof SPRITE_SHEETS)[number];
-export type Art = Partial<Record<SheetName, HTMLImageElement>> & Record<string, HTMLImageElement>;
+export type SheetName = (typeof SPRITE_SHEETS)[number];export type Art = Partial<Record<SheetName, HTMLImageElement>> & Record<string, HTMLImageElement>;
 
 /** 시트 규격: 4열 × 4행 = 16프레임, 셀 256×256, 발 기준선 y=250 */
 export const SHEET = { cols: 4, rows: 4, cell: 256, feet: 250, charHeight: 236, frames: 16 } as const;
@@ -719,101 +728,13 @@ function drawHakiBarrier(c: Ctx, t: number, reduced: boolean, intensity: number)
 }
 
 /**
- * 황금갑옷 부위별 금빛 장식 — 1~3부위만 장착했을 때 기본 복장 위에
- * 실제로 장착한 부위(어깨·몸통·팔·다리)만 금빛으로 빛나게 덧그린다.
- * 4부위를 모두 갖추면 완전한 황금갑옷 스프라이트를 쓴다.
+ * 황금갑옷 금빛 아우라·반짝임 — 실제 갑옷 외형은 부위별 오버레이 스프라이트 시트가 그리고,
+ * 이 함수는 장착 부위 수에 비례하는 금빛 기운과 별 반짝임만 얹는다.
  */
-function drawArmorPlates(c: Ctx, x: number, feetY: number, h: number, parts: readonly ArmorPartId[], t: number, reduced: boolean) {
+function drawArmorGlow(c: Ctx, x: number, feetY: number, h: number, parts: readonly ArmorPartId[], t: number, reduced: boolean) {
   if (parts.length === 0) return;
   const pulse = reduced ? 1 : 0.85 + 0.15 * Math.sin(t * 4);
-  const has = (id: ArmorPartId) => parts.includes(id);
   c.save();
-
-  // 어깨 — 황금 견갑
-  if (has('pauldron')) {
-    for (const side of [-1, 1] as const) {
-      const px = x + side * h * 0.205;
-      const py = feetY - h * 0.665;
-      c.save();
-      c.translate(px, py);
-      c.rotate(side * -0.28);
-      ellipse(c, 0, 0, h * 0.07, h * 0.048, '#ffd253');
-      ellipse(c, side * h * 0.02, -h * 0.012, h * 0.046, h * 0.022, '#fff3b0');
-      ellipse(c, -side * h * 0.04, -h * 0.048, h * 0.02, h * 0.036, '#ffe27a');
-      ellipse(c, 0, 0, h * 0.07, h * 0.048, 'rgba(26,15,28,0.75)');
-      ellipse(c, 0, 0, h * 0.058, h * 0.036, '#ffd253');
-      ellipse(c, 0, -h * 0.004, h * 0.032, h * 0.015, '#fff3b0');
-      c.restore();
-    }
-  }
-
-  // 몸통 — 황금 흉갑
-  if (has('cuirass')) {
-    const px = x;
-    const py = feetY - h * 0.515;
-    c.save();
-    c.translate(px, py);
-    path(
-      c,
-      [
-        [-h * 0.1, -h * 0.085],
-        [0, -h * 0.105],
-        [h * 0.1, -h * 0.085],
-        [h * 0.085, h * 0.03],
-        [0, h * 0.085],
-        [-h * 0.085, h * 0.03],
-      ],
-      '#ffd253',
-      '#1a0f1c',
-      2.2,
-    );
-    path(
-      c,
-      [
-        [-h * 0.06, -h * 0.055],
-        [0, -h * 0.068],
-        [h * 0.06, -h * 0.055],
-        [h * 0.045, h * 0.012],
-        [0, h * 0.045],
-        [-h * 0.045, h * 0.012],
-      ],
-      '#fff0a0',
-    );
-    line(c, 0, -h * 0.07, 0, h * 0.06, '#b47422', 2);
-    c.restore();
-  }
-
-  // 팔 — 황금 건틀릿
-  if (has('gauntlet')) {
-    for (const side of [-1, 1] as const) {
-      const px = x + side * h * 0.255;
-      const py = feetY - h * 0.39;
-      ellipse(c, px, py, h * 0.058, h * 0.05, '#1a0f1c');
-      ellipse(c, px, py, h * 0.048, h * 0.04, '#ffd253');
-      ellipse(c, px - side * h * 0.012, py - h * 0.01, h * 0.024, h * 0.018, '#fff3b0');
-      ellipse(c, px + side * h * 0.018, py + h * 0.012, h * 0.014, h * 0.012, '#c9862a');
-    }
-  }
-
-  // 다리 — 황금 각반
-  if (has('greaves')) {
-    for (const side of [-1, 1] as const) {
-      const px = x + side * h * 0.085;
-      const py = feetY - h * 0.16;
-      c.save();
-      c.translate(px, py);
-      roundRect(c, -h * 0.048, -h * 0.1, h * 0.096, h * 0.19, h * 0.024);
-      c.fillStyle = '#ffd253';
-      c.fill();
-      c.strokeStyle = '#1a0f1c';
-      c.lineWidth = 2;
-      c.stroke();
-      roundRect(c, -h * 0.03, -h * 0.08, h * 0.024, h * 0.15, h * 0.012);
-      c.fillStyle = '#fff3b0';
-      c.fill();
-      c.restore();
-    }
-  }
 
   // 금빛 아우라·반짝임
   c.globalCompositeOperation = 'lighter';
@@ -835,9 +756,26 @@ function drawArmorPlates(c: Ctx, x: number, feetY: number, h: number, parts: rea
   c.restore();
 }
 
-/** 전투·로비 공용: 장착 부위에 따라 기본 복장 / 부분 금빛 장식 / 완전 황금갑옷 시트를 고른다 */
-function diceSheetFor(parts: readonly ArmorPartId[]) {
-  return parts.length >= 4 ? 'dice-armor' : 'dice-base';
+/**
+ * 다이스 한 프레임 = 베이스 시트 프레임 + 장착한 부위의 오버레이 시트 프레임.
+ * 모든 레이어가 같은 4×4/256 그리드에 1px 이내로 정렬돼 있어 같은 변환으로 겹쳐 그린다.
+ */
+function drawDiceFrame(
+  c: Ctx,
+  art: Art,
+  motion: string,
+  frame: number,
+  x: number,
+  y: number,
+  h: number,
+  parts: readonly ArmorPartId[],
+  o: { rot?: number; sx?: number; sy?: number; alpha?: number } = {},
+) {
+  sheetFrame(c, art, 'dice-base-' + motion, frame, x, y, h, o);
+  if (parts.length === 0) return;
+  for (const part of ARMOR_DRAW_ORDER) {
+    if (parts.includes(part)) sheetFrame(c, art, armorSheetName(part, motion), frame, x, y, h, o);
+  }
 }
 
 function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
@@ -851,7 +789,6 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   const swingAge = m.time - m.lastSwingAt;
   const swinging = rushing && swingAge < 0.14;
   const useAxeRush = rushing && m.rushStyle === 'axe';
-  const prefix = diceSheetFor(m.equippedParts);
 
   drawShadow(c, p.x, p.y + 3, 76);
 
@@ -898,10 +835,13 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   // 러시 잔상 + 소용돌이 (황금도끼=금빛 / 아이언 피스트=은백·청록)
   if (rushing) {
     const rushTone: FxTone = m.rushStyle === 'axe' ? 'gold' : 'teal';
-    const rushSheet = prefix + '-rush';
     const rf = Math.floor((m.time - m.rushAt) * 20) % SHEET.frames;
     for (let i = 1; i <= 3; i++) {
-      sheetFrame(c, art, rushSheet, rf - i * 2, p.x - i * 9, p.y + i * 2, DICE_H, { alpha: 0.12 / i, rot: -0.05 * i, sx: 1 + i * 0.02 });
+      drawDiceFrame(c, art, 'rush', rf - i * 2, p.x - i * 9, p.y + i * 2, DICE_H, m.equippedParts, {
+        alpha: 0.12 / i,
+        rot: -0.05 * i,
+        sx: 1 + i * 0.02,
+      });
     }
     c.save();
     c.globalCompositeOperation = 'lighter';
@@ -933,25 +873,25 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     }
   }
 
-  let sheet = prefix + '-idle';
+  let motion = 'idle';
   let frame = idleFrame(t, 8);
   if (m.phase === 'lose') {
-    sheet = prefix + '-ko';
+    motion = 'ko';
     frame = clamp(Math.floor((m.clock - m.koClock) * 18), 0, 15);
   } else if (m.phase === 'win') {
-    sheet = prefix + '-idle';
+    motion = 'idle';
     frame = idleFrame(t, 10);
   } else if (rushing) {
-    sheet = prefix + '-rush';
+    motion = 'rush';
     frame = Math.floor((m.time - m.rushAt) * 20) % SHEET.frames;
   } else if (guarding) {
-    sheet = prefix + '-parry';
+    motion = 'parry';
     frame = 2 + (Math.floor(t * 14) % 12);
   } else if (hurt) {
-    sheet = prefix + '-hit';
+    motion = 'hit';
     frame = clamp(Math.floor((m.time - (m.hurtUntil - RULES.hurtLock)) * 26), 0, 15);
   } else if (taunting) {
-    sheet = prefix + '-taunt';
+    motion = 'taunt';
     frame = clamp(Math.floor(((m.time - m.tauntAt) / 1.15) * 16), 0, 15);
   }
 
@@ -998,10 +938,15 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     c.restore();
   }
 
-  sheetFrame(c, art, sheet, frame, p.x + dx, p.y + dy, DICE_H, { rot, sx, sy, alpha: m.phase === 'lose' ? 0.95 : 1 });
-  if (m.equippedParts.length > 0 && m.equippedParts.length < 4) {
-    // 1~3부위만 장착: 기본 복장 위에 실제 장착한 부위만 금빛으로 덧입힌다
-    drawArmorPlates(c, p.x + dx, p.y + dy, DICE_H, m.equippedParts, t, reduced);
+  drawDiceFrame(c, art, motion, frame, p.x + dx, p.y + dy, DICE_H, m.equippedParts, {
+    rot,
+    sx,
+    sy,
+    alpha: m.phase === 'lose' ? 0.95 : 1,
+  });
+  if (m.equippedParts.length > 0) {
+    // 장착 부위 위로 금빛 아우라·별 반짝임 (외형 자체는 부위별 오버레이 시트가 그린다)
+    drawArmorGlow(c, p.x + dx, p.y + dy, DICE_H, m.equippedParts, t, reduced);
   }
 
   // 피격 순간 — 하트는 좌우와 머리 위로 흩어져 표정을 가리지 않는다
@@ -1985,17 +1930,16 @@ export function drawLobby(c: Ctx, art: Art, scene: LobbyScene, width: number, he
   }
 
   // 숨 쉬는 아이들 애니메이션 (16프레임 시트 + 미세한 호흡 스케일)
-  const prefix = diceSheetFor(parts);
   const frame = idleFrame(t, 8);
   const breathe = scene.reduced ? 0 : Math.sin(t * 1.9) * 0.014;
   const bob = scene.reduced ? 0 : Math.sin(t * 1.9) * 1.8;
-  sheetFrame(c, art, prefix + '-idle', frame, cx, feetY + bob, diceH, {
+  drawDiceFrame(c, art, 'idle', frame, cx, feetY + bob, diceH, parts, {
     sx: 1 + breathe * 0.4,
     sy: 1 + breathe,
   });
-  // 1~3부위만 장착했으면 실제 장착한 부위만 금빛으로 덧입힌다 (실시간 외형 반영)
-  if (parts.length > 0 && parts.length < 4) {
-    drawArmorPlates(c, cx, feetY + bob, diceH, parts, t, scene.reduced);
+  // 장착한 부위 위로 금빛 아우라·별 반짝임 (실시간 외형은 부위별 오버레이 시트가 그린다)
+  if (parts.length > 0) {
+    drawArmorGlow(c, cx, feetY + bob, diceH, parts, t, scene.reduced);
   }
 
   // 황금갑옷 광택 스윕
