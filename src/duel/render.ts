@@ -657,17 +657,17 @@ function drawShadow(c: Ctx, x: number, y: number, w: number) {
 
 /** 무장색 패기 — 육각 결정 장벽 */
 function drawHakiBarrier(c: Ctx, t: number, reduced: boolean, intensity: number) {
-  const cx = CHEST.x + 40;
-  const cy = CHEST.y + 6;
+  const cx = CHEST.x + 42;
+  const cy = CHEST.y + 22;
   c.save();
   c.globalCompositeOperation = 'lighter';
-  const g = c.createRadialGradient(cx, cy, 6, cx, cy, 74);
+  const g = c.createRadialGradient(cx, cy, 6, cx, cy, 70);
   g.addColorStop(0, rgba('blue', 0.1 * intensity));
   g.addColorStop(0.7, rgba('teal', 0.16 * intensity));
   g.addColorStop(1, rgba('blue', 0.02));
   c.fillStyle = g;
   c.beginPath();
-  c.arc(cx, cy, 74, 0, Math.PI * 2);
+  c.arc(cx, cy, 70, 0, Math.PI * 2);
   c.fill();
 
   // 육각 판
@@ -750,27 +750,53 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   }
 
   if (m.kimochi >= RULES.maxKimochi && !rushing && live) {
-    label(c, 'MAX', p.x, p.y - 178 + Math.sin(t * 5) * 2, rgba('gold', 0.95), 15, 4);
+    label(c, 'MAX', p.x, p.y - 224 + Math.sin(t * 5) * 2, rgba('gold', 0.98), 17, 5);
+    // 머리 위에서 금빛 별이 반짝인다
+    if (!reduced) {
+      for (let i = 0; i < 4; i++) {
+        const a = t * 2.2 + i * 1.57;
+        const sx = p.x + Math.cos(a) * 52;
+        const sy = p.y - 232 + Math.sin(a) * 7;
+        star(c, sx, sy, 4, 5 + (i % 2) * 2, 2, rgba('gold', 0.55 + 0.35 * Math.sin(t * 6 + i)), a);
+      }
+    }
   }
 
-  // 러시 잔상
+  // 러시 잔상 + 금빛 소용돌이
   if (rushing) {
     const rushSheet = prefix + '-rush';
     const rf = Math.floor((m.time - m.rushAt) * 20) % SHEET.frames;
-    for (let i = 1; i <= 2; i++) {
-      sheetFrame(c, art, rushSheet, rf - i * 2, p.x - i * 8, p.y + i * 2, DICE_H, { alpha: 0.09 / i, rot: -0.04 * i });
+    for (let i = 1; i <= 3; i++) {
+      sheetFrame(c, art, rushSheet, rf - i * 2, p.x - i * 9, p.y + i * 2, DICE_H, { alpha: 0.12 / i, rot: -0.05 * i, sx: 1 + i * 0.02 });
     }
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const g = c.createRadialGradient(p.x, p.y - 76, 10, p.x, p.y - 76, 118);
-    g.addColorStop(0, rgba('gold', 0.2));
-    g.addColorStop(0.5, rgba('pink', 0.1));
+    const g = c.createRadialGradient(p.x, p.y - 76, 10, p.x, p.y - 76, 130);
+    g.addColorStop(0, rgba('gold', 0.26));
+    g.addColorStop(0.45, rgba('pink', 0.12));
     g.addColorStop(1, rgba('gold', 0));
     c.fillStyle = g;
     c.beginPath();
-    c.arc(p.x, p.y - 76, 118, 0, Math.PI * 2);
+    c.arc(p.x, p.y - 76, 130, 0, Math.PI * 2);
     c.fill();
+    // 발밑에 회전하는 황금 마법진
+    c.translate(p.x, p.y + 2);
+    c.scale(1, 0.34);
+    for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      c.arc(0, 0, 72 + i * 14, t * (2 + i) + i, t * (2 + i) + i + Math.PI * 1.35);
+      c.strokeStyle = rgba(i === 1 ? 'white' : 'gold', 0.45 - i * 0.1);
+      c.lineWidth = 4 - i;
+      c.stroke();
+    }
     c.restore();
+    if (!reduced) {
+      for (let i = 0; i < 8; i++) {
+        const a = -t * 3.4 + i * 0.785;
+        const r = 62 + (i % 3) * 16;
+        star(c, p.x + Math.cos(a) * r, p.y - 96 + Math.sin(a) * r * 0.72, 4, 5, 2, rgba(i % 2 ? 'gold' : 'white', 0.75), a * 2);
+      }
+    }
   }
 
   let sheet = prefix + '-idle';
@@ -812,37 +838,52 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   }
   if (rushing) {
     const beat = Math.sin((m.swings + 1) * 2.1 + t * 6);
-    rot = beat * 0.06;
-    dx = 4 + Math.abs(beat) * 5;
-    dy = -Math.abs(beat) * 5;
+    rot = beat * 0.07;
+    dx = 5 + Math.abs(beat) * 7;
+    dy = -Math.abs(beat) * 6;
   }
   if (m.guardBroken && live) rot += reduced ? 0 : Math.sin(t * 44) * 0.05;
 
-  const axeSw = clamp((0.14 - swingAge) / 0.14, 0, 1);
+  const axeSw = clamp((0.16 - swingAge) / 0.16, 0, 1);
   const axeBase = -2.0 + m.swings * 1.7;
-  const axeAng = mix(axeBase, axeBase + 2.2, 1 - axeSw);
-  if (rushing) drawAxeAt(c, p.x + 22, p.y - 100, axeAng, true, 1.0);
+  const axeAng = mix(axeBase, axeBase + 2.3, 1 - axeSw);
+  if (rushing) drawAxeAt(c, p.x + 26, p.y - 104, axeAng, true, 1.22);
 
-  sheetFrame(c, art, sheet, frame, p.x + dx, p.y + dy, DICE_H, { rot, sx, sy, alpha: m.phase === 'lose' ? 0.95 : 1 });
-
-  // 피격 순간 황홀 광채
+  // 피격 순간 황홀 광채 — 스프라이트 뒤에서 번쩍여 얼굴을 가리지 않는다
   if (hurt) {
     c.save();
     c.globalCompositeOperation = 'lighter';
-    ellipse(c, p.x - 2, p.y - 96, 52, 66, rgba('pink', 0.26));
-    const g = c.createRadialGradient(p.x, p.y - 96, 4, p.x, p.y - 96, 96);
-    g.addColorStop(0, rgba('pink', 0.35));
+    const g = c.createRadialGradient(p.x, p.y - 104, 6, p.x, p.y - 104, 108);
+    g.addColorStop(0, rgba('pink', 0.5));
+    g.addColorStop(0.5, rgba('pink', 0.2));
     g.addColorStop(1, rgba('pink', 0));
     c.fillStyle = g;
     c.beginPath();
-    c.arc(p.x, p.y - 96, 96, 0, Math.PI * 2);
+    c.arc(p.x, p.y - 104, 108, 0, Math.PI * 2);
     c.fill();
     c.restore();
+  }
+
+  sheetFrame(c, art, sheet, frame, p.x + dx, p.y + dy, DICE_H, { rot, sx, sy, alpha: m.phase === 'lose' ? 0.95 : 1 });
+
+  // 피격 순간 — 하트는 좌우와 머리 위로 흩어져 표정을 가리지 않는다
+  if (hurt) {
     if (!reduced) {
-      for (let i = 0; i < 5; i++) {
-        const a = t * 6 + i * 1.26;
-        heart(c, p.x + Math.cos(a) * (40 + i * 5), p.y - 120 + Math.sin(a) * (30 + i * 3), 6, rgba('pink', 0.8), Math.sin(a) * 0.5);
+      for (let i = 0; i < 6; i++) {
+        const side = i % 2 ? 1 : -1;
+        const a = t * 5.2 + i * 0.9;
+        heart(
+          c,
+          p.x + side * (78 + (i % 3) * 10) + Math.cos(a) * 6,
+          p.y - 128 + Math.sin(a) * 18 - (i % 3) * 14,
+          6 + (i % 2),
+          rgba('pink', 0.85),
+          side * 0.3 + Math.sin(a) * 0.3,
+        );
       }
+      // 머리 위로 피어오르는 하트
+      heart(c, p.x - 24 + Math.sin(t * 9) * 4, p.y - 228 - (t * 46 % 22), 5, rgba('pink', 0.75), -0.2);
+      heart(c, p.x + 26 + Math.cos(t * 8) * 4, p.y - 236 - (t * 40 % 20), 4.5, rgba('gold', 0.75), 0.2);
     }
   }
 
@@ -861,7 +902,7 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
         2,
       );
     }
-    label(c, '패기 봉인', p.x, p.y - 190, rgba('red', 0.95), 14, 4);
+    label(c, '패기 봉인', p.x, p.y - 226, rgba('red', 0.95), 15, 4);
     c.restore();
   }
 
@@ -870,31 +911,83 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     const glint = (t * 0.6) % 1;
     c.save();
     c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = 0.25 * (1 - glint);
-    ellipse(c, p.x - 18 + glint * 60, p.y - 150 + glint * 30, 5, 14, rgba('gold', 0.9));
+    c.globalAlpha = 0.3 * (1 - glint);
+    ellipse(c, p.x - 12 + glint * 56, p.y - 148 + glint * 30, 5, 15, rgba('gold', 0.95));
     c.restore();
   }
 
+  // ── 황금도끼 러시: 다중 잔상 아크 + 금빛 빛줄기 ──
   if (rushing) {
-    const sw = axeSw;
-    if (swinging && sw > 0) {
+    const e = SPOT.enemy;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.lineCap = 'round';
+    // 최근 연타 궤적을 따라 화려한 황금 아크 잔상
+    for (const fx of m.swingsFx) {
+      const age = m.time - fx.at;
+      if (age < 0 || age > 0.26) continue;
+      const k = 1 - age / 0.26;
+      const mx = mix(p.x + 36, e.x - 6, 0.62);
+      const my = mix(p.y - 104, e.y - 108, 0.5);
       c.save();
-      c.translate(p.x + 30, p.y - 96);
-      c.rotate(axeAng);
-      c.globalCompositeOperation = 'lighter';
-      c.lineCap = 'round';
+      c.translate(mx, my);
+      c.rotate(fx.angle);
+      const r = 82 + (fx.index % 3) * 9;
       c.beginPath();
-      c.arc(0, 0, 74, -0.9, 0.5);
-      c.strokeStyle = rgba('gold', 0.7 * sw);
-      c.lineWidth = 11 * sw + 2;
+      c.arc(0, 0, r, -1.15 + (1 - k) * 0.5, 0.35 + (1 - k) * 0.5);
+      c.strokeStyle = rgba('gold', 0.62 * k);
+      c.lineWidth = 14 * k + 2;
       c.stroke();
       c.beginPath();
-      c.arc(0, 0, 64, -0.9, 0.5);
-      c.strokeStyle = rgba('white', 0.6 * sw);
-      c.lineWidth = 4;
+      c.arc(0, 0, r - 9, -1.1 + (1 - k) * 0.5, 0.3 + (1 - k) * 0.5);
+      c.strokeStyle = rgba('white', 0.55 * k);
+      c.lineWidth = 4.5 * k + 1;
+      c.stroke();
+      c.beginPath();
+      c.arc(0, 0, r + 12, -1.2 + (1 - k) * 0.5, 0.3 + (1 - k) * 0.5);
+      c.strokeStyle = rgba('pink', 0.28 * k);
+      c.lineWidth = 3 * k + 0.5;
       c.stroke();
       c.restore();
     }
+    // 현재 휘두르는 순간 — 큼직한 3겹 크레센트 + 빛줄기
+    if (swinging && axeSw > 0) {
+      const sw = axeSw;
+      c.save();
+      c.translate(p.x + 34, p.y - 104);
+      c.rotate(axeAng);
+      for (let i = 0; i < 3; i++) {
+        c.beginPath();
+        c.arc(0, 0, 86 - i * 10, -0.95, 0.55);
+        c.strokeStyle = i === 2 ? rgba('white', 0.9 * sw) : i === 1 ? rgba('gold', 0.85 * sw) : rgba('pink', 0.35 * sw);
+        c.lineWidth = i === 2 ? 4.5 : 14 - i * 3;
+        c.stroke();
+      }
+      c.restore();
+      // 다이스 → 적을 잇는 금빛 빛줄기
+      const beam = c.createLinearGradient(p.x + 30, p.y - 104, e.x, e.y - 108);
+      beam.addColorStop(0, rgba('gold', 0.55 * sw));
+      beam.addColorStop(0.6, rgba('white', 0.3 * sw));
+      beam.addColorStop(1, rgba('gold', 0));
+      c.fillStyle = beam;
+      c.beginPath();
+      c.moveTo(p.x + 30, p.y - 116);
+      c.lineTo(e.x, e.y - 124);
+      c.lineTo(e.x, e.y - 92);
+      c.lineTo(p.x + 30, p.y - 92);
+      c.closePath();
+      c.fill();
+    }
+    // 화면을 가로지르는 금빛 스피드라인
+    for (let i = 0; i < 7; i++) {
+      const a = t * 5 + i * 0.9;
+      const y = p.y - 190 + ((i * 53 + t * 900) % 190);
+      const x0 = p.x + 20 + (i % 3) * 16;
+      const len = 60 + (i % 4) * 26;
+      line(c, x0, y, x0 + len, y - 8, rgba(i % 2 ? 'gold' : 'white', 0.16), 2.4);
+      void a;
+    }
+    c.restore();
   }
 }
 
@@ -1225,22 +1318,111 @@ function drawBursts(c: Ctx, m: DuelModel) {
         break;
       }
       case 'axe': {
-        if (age > 0.26) break;
-        const k = age / 0.26;
+        if (age > 0.32) break;
+        const k = age / 0.32;
         const a = 1 - k;
         c.translate(b.x, b.y);
         c.rotate(b.angle);
         c.lineCap = 'round';
+        // 3겹 황금 참격 아크 (다중 잔상)
+        const layers = [
+          { r: b.radius * (0.86 + 0.3 * k), w: 15 * a + 2, col: rgba('gold', a * 0.95), a0: -1.12 + k * 0.55, a1: 0.42 + k * 0.55 },
+          { r: b.radius * 0.98 * (0.9 + 0.26 * k), w: 7 * a + 1, col: rgba('white', a * 0.92), a0: -1.06 + k * 0.55, a1: 0.36 + k * 0.55 },
+          { r: b.radius * 1.16 * (0.9 + 0.26 * k), w: 4 * a + 1, col: rgba('pink', a * 0.5), a0: -1.2 + k * 0.55, a1: 0.44 + k * 0.55 },
+        ];
+        for (const L of layers) {
+          c.beginPath();
+          c.arc(0, 0, L.r, L.a0, L.a1);
+          c.strokeStyle = L.col;
+          c.lineWidth = L.w;
+          c.stroke();
+        }
+        // 참격이 지나간 자리에 터지는 금빛 별과 파편
+        c.globalCompositeOperation = 'lighter';
+        star(c, Math.cos(0.1 + b.seed) * 14, Math.sin(0.1 + b.seed) * 14, 4, 20 * a + 4, 6 * a + 2, rgba('white', a * 0.9), b.seed + k * 3);
+        for (let i = 0; i < 7; i++) {
+          const ang = -1.0 + i * 0.32 + b.seed * 0.2;
+          const rr = 18 + k * (b.radius + 26 + (i % 3) * 12);
+          const px = Math.cos(ang) * rr;
+          const py = Math.sin(ang) * rr;
+          if (i % 2) {
+            star(c, px, py, 4, 5 * a + 1.5, 1.8 * a + 0.6, rgba('gold', a * 0.95), ang + k * 2);
+          } else {
+            ellipse(c, px, py, 3.4 * a + 1.2, 3.4 * a + 1.2, rgba('white', a * 0.9));
+          }
+        }
+        ring(c, 0, 0, 14 + k * (b.radius * 0.9 + 20), rgba('gold', a * 0.55), 3 * a + 1);
+        break;
+      }
+      case 'finisher': {
+        if (age > 0.95) break;
+        const k = age / 0.95;
+        const a = 1 - k;
+        const R = b.radius;
+        c.translate(b.x, b.y);
+        // 화면을 가르는 거대한 X자 황금 대참격
+        c.globalCompositeOperation = 'lighter';
+        c.lineCap = 'round';
+        for (const dir of [1, -1]) {
+          c.save();
+          c.rotate(dir * 0.72 + b.angle * 0.2);
+          for (let i = 0; i < 4; i++) {
+            const len = R * (0.55 + 0.6 * k) * (1 - i * 0.16);
+            const w = (30 - i * 6) * a + 3;
+            c.beginPath();
+            c.moveTo(-len, 0);
+            c.quadraticCurveTo(0, -w * 1.4, len, 0);
+            c.quadraticCurveTo(0, w * 1.4, -len, 0);
+            c.strokeStyle = i === 1 ? rgba('white', a * 0.95) : i === 2 ? rgba('gold', a * 0.9) : rgba('pink', a * 0.45);
+            c.lineWidth = w;
+            c.stroke();
+          }
+          c.restore();
+        }
+        // 거대한 충격파 링 3겹
+        for (let i = 0; i < 3; i++) {
+          const kk = clamp(k * 1.35 - i * 0.12, 0, 1);
+          if (kk <= 0) continue;
+          ring(c, 0, 0, 26 + kk * (R + i * 34), rgba(i === 1 ? 'white' : 'gold', (1 - kk) * 0.95), 9 * (1 - kk) + 2);
+          ring(c, 0, 0, 16 + kk * (R * 0.8 + i * 26), rgba('pink', (1 - kk) * 0.55), 4 * (1 - kk) + 1);
+        }
+        // 중심 섬광
+        const flashR = 60 + k * 120;
+        const g = c.createRadialGradient(0, 0, 4, 0, 0, flashR);
+        g.addColorStop(0, rgba('white', a * 0.95));
+        g.addColorStop(0.35, rgba('gold', a * 0.75));
+        g.addColorStop(1, rgba('gold', 0));
+        c.fillStyle = g;
         c.beginPath();
-        c.arc(0, 0, b.radius * (0.9 + 0.2 * k), -1.0 + k * 0.6, 0.4 + k * 0.6);
-        c.strokeStyle = rgba('gold', a * 0.95);
-        c.lineWidth = 12 * a + 2;
-        c.stroke();
-        c.beginPath();
-        c.arc(0, 0, b.radius * 0.84, -1.0 + k * 0.6, 0.4 + k * 0.6);
-        c.strokeStyle = rgba('white', a * 0.8);
-        c.lineWidth = 3;
-        c.stroke();
+        c.arc(0, 0, flashR, 0, Math.PI * 2);
+        c.fill();
+        // 거대 별 + 흩어지는 금빛 파편
+        star(c, 0, 0, 10, 64 * a + 18, 22 * a + 6, rgba('white', a * 0.95), k * 1.8 + b.seed);
+        star(c, 0, 0, 8, 92 * a + 22, 28 * a + 8, rgba('gold', a * 0.8), -k * 1.2);
+        for (let i = 0; i < 24; i++) {
+          const ang = i * 0.262 + b.seed + k * 0.4;
+          const rr = 22 + k * (R + 20 + (i % 4) * 24);
+          const px = Math.cos(ang) * rr;
+          const py = Math.sin(ang) * rr;
+          if (i % 3 === 0) {
+            star(c, px, py, 4, 9 * a + 2, 3 * a + 0.8, rgba(i % 2 ? 'gold' : 'white', a * 0.95), ang + k * 4);
+          } else if (i % 3 === 1) {
+            ellipse(c, px, py, 5.5 * a + 1.4, 5.5 * a + 1.4, rgba('gold', a * 0.95));
+          } else {
+            c.save();
+            c.translate(px, py);
+            c.rotate(ang);
+            c.fillStyle = rgba('white', a * 0.85);
+            c.beginPath();
+            c.moveTo(0, -3 - 3 * a);
+            c.lineTo(11 * a + 3, 0);
+            c.lineTo(0, 3 + 3 * a);
+            c.lineTo(-11 * a - 3, 0);
+            c.closePath();
+            c.fill();
+            c.restore();
+          }
+        }
         break;
       }
       case 'gold': {
@@ -1388,30 +1570,39 @@ export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: 
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalAlpha = 1;
   c.globalCompositeOperation = 'source-over';
-  // 와이드 화면: 아레나 좌우 여백을 금빛 안개로 채운다
-  c.fillStyle = '#06040c';
+  // 와이드 화면: 무대 가장자리 배경을 좌우로 이어 붙여 텅 빈 여백을 없앤다
+  const bgBase = ensureDeck();
+  c.fillStyle = '#0d0812';
   c.fillRect(0, 0, width, height);
   if (ox > 1) {
+    const sceneW = SIZE * k;
+    if (bgBase) {
+      // 왼쪽·오른쪽 여백을 덱 가장자리 열로 연장한다 (하늘·바다·난간·갑판이 그대로 이어진다)
+      c.drawImage(bgBase, 0, 0, 5, SIZE, 0, 0, ox + 1.5, height);
+      c.drawImage(bgBase, SIZE - 5, 0, 5, SIZE, ox + sceneW - 1.5, 0, ox + 1.5, height);
+    }
     const fog = c.createLinearGradient(0, 0, width, 0);
-    fog.addColorStop(0, 'rgba(120,70,20,0.35)');
+    fog.addColorStop(0, 'rgba(8,5,14,0.55)');
+    fog.addColorStop(0.22, 'rgba(8,5,14,0.08)');
     fog.addColorStop(0.5, 'rgba(20,12,30,0)');
-    fog.addColorStop(1, 'rgba(120,70,20,0.35)');
+    fog.addColorStop(0.78, 'rgba(8,5,14,0.08)');
+    fog.addColorStop(1, 'rgba(8,5,14,0.55)');
     c.fillStyle = fog;
     c.fillRect(0, 0, width, height);
     for (let i = 0; i < 2; i++) {
       const gx = i === 0 ? ox * 0.5 : width - ox * 0.5;
       const g = c.createRadialGradient(gx, height * 0.5, 10, gx, height * 0.5, Math.max(ox, height * 0.5));
-      g.addColorStop(0, 'rgba(242,194,97,0.12)');
+      g.addColorStop(0, 'rgba(242,194,97,0.10)');
       g.addColorStop(1, 'rgba(242,194,97,0)');
       c.fillStyle = g;
       c.fillRect(0, 0, width, height);
     }
-    // VIP룸 사이드 마퀴 — 빈 여백을 금빛 장식으로 채운다
+    // VIP룸 사이드 마퀴 — 옅은 금빛 장식
     const unit = Math.min(ox, height) * 0.17;
     for (let i = 0; i < 2; i++) {
       const cx = i === 0 ? ox * 0.5 : width - ox * 0.5;
       c.save();
-      c.globalAlpha = 0.22;
+      c.globalAlpha = 0.14;
       c.strokeStyle = '#f2c261';
       c.lineWidth = Math.max(2, unit * 0.08);
       for (let d = 0; d < 3; d++) {
@@ -1448,8 +1639,13 @@ export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: 
   drawDynamicBackdrop(c, m, reduced);
 
   const sh = reduced ? 0 : m.shake;
+  // 러시 중에는 연타에 맞춰 미세 진동이 계속 살아 있다
+  const rushJitter = !reduced && m.rushing ? 1.3 + Math.min(2.4, m.swings * 0.035) : 0;
   c.save();
-  c.translate(Math.sin(m.clock * 71) * sh * 0.9, Math.cos(m.clock * 89) * sh * 0.7);
+  c.translate(
+    Math.sin(m.clock * 71) * sh * 0.9 + Math.sin(m.clock * 143) * rushJitter,
+    Math.cos(m.clock * 89) * sh * 0.7 + Math.cos(m.clock * 117) * rushJitter,
+  );
 
   // 무대 조명
   const spot = c.createRadialGradient(240, 300, 40, 240, 300, 230);
@@ -1487,9 +1683,9 @@ export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: 
 
   // 러시 중엔 화면 가장자리 금빛
   if (m.rushing) {
-    const vg = c.createRadialGradient(240, 290, 190, 240, 290, 350);
+    const vg = c.createRadialGradient(240, 290, 170, 240, 290, 350);
     vg.addColorStop(0, 'rgba(255,200,90,0)');
-    vg.addColorStop(1, `rgba(255,190,80,${0.14 + 0.06 * Math.sin(m.clock * 10)})`);
+    vg.addColorStop(1, `rgba(255,190,80,${0.2 + 0.09 * Math.sin(m.clock * 12)})`);
     c.fillStyle = vg;
     c.fillRect(0, 0, SIZE, SIZE);
   }

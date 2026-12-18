@@ -1,21 +1,27 @@
 import type { Sound } from './model';
 
 /**
- * Web Audio 절차 합성 사운드. 외부 음원은 짧은 합성 음성('Yes!') 한 개만 사용한다.
+ * Web Audio 절차 합성 사운드 + 변태 아저씨 보이스(mp3) 재생.
  *
  *  - tell      : 공격 예고 (짧은 심벌)
  *  - lock      : 예고 링이 저스트 구간에 들어오는 순간
  *  - guardJust : 저스트 패기 — 금속성 배리어 + 상승음
  *  - axeHit    : 황금도끼 타격 — 연타 콤보마다 음이 올라간다
+ *  - kimochi   : 미리 만들어 둔 중저음 아저씨 보이스(kimochi-1~4.mp3) 랜덤 재생
+ *
+ * 브라우저 speechSynthesis(하이톤 여자 목소리)는 완전히 제거했다.
  */
 export class DuelSound {
   private context: AudioContext | null = null;
   private gain: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private voice: AudioBuffer | null = null;
+  /** public/assets/audio/kimochi-1~4.mp3 를 디코드해 둔 아저씨 보이스 */
+  private moanVoices: AudioBuffer[] = [];
   private enabled = true;
   private hitPitch = 0;
-  private lastVoice = 0;
+  private lastMoanAt = 0;
+  private lastMoanIndex = -1;
 
   unlock() {
     const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -39,6 +45,19 @@ export class DuelSound {
             this.voice = audio;
           })
           .catch(() => {});
+        // 변태 아저씨 보이스 4종 프리로드
+        for (let i = 1; i <= 4; i++) {
+          void fetch(import.meta.env.BASE_URL + 'assets/audio/kimochi-' + i + '.mp3')
+            .then(r => {
+              if (!r.ok) throw new Error('Kimochi voice unavailable');
+              return r.arrayBuffer();
+            })
+            .then(bytes => ctx.decodeAudioData(bytes))
+            .then(audio => {
+              if (this.context === ctx) this.moanVoices[i - 1] = audio;
+            })
+            .catch(() => {});
+        }
       }
       if (this.context.state === 'suspended') void this.context.resume().catch(() => {});
     } catch {
@@ -58,6 +77,7 @@ export class DuelSound {
     this.context = null;
     this.gain = null;
     this.noise = null;
+    this.moanVoices = [];
   }
 
   private tone(freq: number, to: number, length: number, vol: number, kind: OscillatorType = 'sine', delay = 0) {
@@ -98,23 +118,29 @@ export class DuelSound {
     s.stop(start + time + 0.01);
   }
 
-  /** 브라우저 음성 합성으로 '기모찌~' — 없으면 합성음만 난다. */
+  /** 미리 생성한 중저음 변태 아저씨 보이스(kimochi-1~4)를 랜덤 재생한다. */
   private moan() {
+    const ctx = this.context;
+    const main = this.gain;
+    if (!ctx || !main || !this.enabled) return;
     const now = performance.now();
-    if (now - this.lastVoice < 320) return;
-    this.lastVoice = now;
-    const synth = window.speechSynthesis;
-    if (!synth) return;
+    if (now - this.lastMoanAt < 380) return;
+    const ready = this.moanVoices.filter(Boolean);
+    if (ready.length === 0) return;
+    this.lastMoanAt = now;
+    let idx = Math.floor(Math.random() * ready.length) % ready.length;
+    if (ready.length > 1 && idx === this.lastMoanIndex) idx = (idx + 1) % ready.length;
+    this.lastMoanIndex = idx;
     try {
-      const utter = new SpeechSynthesisUtterance(Math.random() < 0.5 ? '기모찌' : '기모찌~ 좋아');
-      utter.lang = 'ko-KR';
-      utter.pitch = 1.5 + Math.random() * 0.5;
-      utter.rate = 0.85 + Math.random() * 0.2;
-      utter.volume = 0.55;
-      synth.cancel();
-      synth.speak(utter);
+      const node = ctx.createBufferSource();
+      node.buffer = ready[idx];
+      node.playbackRate.value = 0.96 + Math.random() * 0.08;
+      const level = ctx.createGain();
+      level.gain.value = 0.82;
+      node.connect(level).connect(main);
+      node.start();
     } catch {
-      /* 음성이 없어도 타격음은 난다 */
+      /* 보이스가 없어도 타격음은 난다 */
     }
   }
 

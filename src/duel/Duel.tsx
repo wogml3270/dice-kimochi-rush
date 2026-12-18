@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { DuelModel, ITEM_MAP, RULES, STAGES, type ShopOffer } from './model';
+import { ARMOR_ITEMS, DuelModel, ITEM_MAP, RULES, STAGES, type ShopOffer, type ShopTab } from './model';
 import { drawDuel, drawFrameDebug, loadDuelArt } from './render';
 import { DuelSound } from './sound';
+import { AxeIcon, ItemIcon } from './icons';
 import './duel.css';
 
 type Vars = CSSProperties & Record<`--${string}`, string>;
@@ -27,14 +28,14 @@ function Bar({
 }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   const maxed = tone === 'kimochi' && value >= max;
-  const low = tone === 'hp' && value <= 30;
+  const low = tone === 'hp' && value <= max * 0.3;
   return (
     <div className={'du-bar du-bar--' + tone + (maxed ? ' is-max' : '') + (low ? ' is-low' : '')}>
       <div className="du-bar__cap">
         <span>{label}</span>
         <b>
           {Math.round(value)}
-          <small>/{max}</small>
+          <small>/{Math.round(max)}</small>
         </b>
       </div>
       <div className="du-bar__track">
@@ -46,7 +47,7 @@ function Bar({
 }
 
 function armorLabel(tier: number) {
-  return tier === 0 ? '맨몸 (기본 복장)' : tier === 1 ? '테소로님의 황금갑옷 I' : tier === 2 ? '황금갑옷 II · 흉갑' : '황금갑옷 III · 완전체';
+  return tier === 0 ? '맨몸 (기본 복장)' : tier === 1 ? '황금갑옷 1단계 · 건틀릿 & 각반' : tier === 2 ? '황금갑옷 2단계 · 황금 흉갑' : '황금갑옷 3단계 · 완전체';
 }
 
 function statLine(m: DuelModel) {
@@ -58,6 +59,7 @@ export default function Duel() {
   const [m] = useState(() => new DuelModel(sound.play));
   const [, frame] = useState(0);
   const [muted, mute] = useState(false);
+  const [shopTab, setShopTab] = useState<ShopTab>(() => (new URLSearchParams(location.search).get('tab') === 'vip' ? 'vip' : 'armor'));
   const [phone] = useState(() => new URLSearchParams(location.search).has('phone'));
   const [framesMode] = useState(() => new URLSearchParams(location.search).has('frames'));
   const [touch] = useState(
@@ -90,10 +92,15 @@ export default function Duel() {
       if (tier >= 2) m.owned['tesoro-armor-2'] = 1;
       if (tier >= 3) m.owned['tesoro-armor-3'] = 1;
     }
+    const vip = params.get('vip');
+    if (vip) {
+      for (const id of vip.split(',')) if (id && ITEM_MAP[id]) m.owned[id] = 1;
+    }
     if (params.has('shop')) {
       m.phase = 'shop';
       m.shopsOpened = Math.max(1, m.shopsOpened);
       m.offers = m.rollOffers(3);
+      m.inputLockUntil = -1;
     }
   };
 
@@ -131,10 +138,11 @@ export default function Duel() {
     m.releaseGuard();
     rerender();
   };
-  const rushDown = () => {
+  const rushTap = () => {
     sound.unlock();
     if (m.rushing) m.mash();
     else m.startRush();
+    guardHeld.current = false;
     rerender();
   };
   const tauntDown = () => {
@@ -145,6 +153,11 @@ export default function Duel() {
   const buy = (i: number) => {
     sound.unlock();
     m.buyOffer(i);
+    rerender();
+  };
+  const buyArmor = () => {
+    sound.unlock();
+    m.buyArmor();
     rerender();
   };
   const reroll = () => {
@@ -199,6 +212,8 @@ export default function Duel() {
     if (dbg.has('debug')) {
       const s = Number(dbg.get('slow'));
       if (Number.isFinite(s) && s > 0) debugSlow.current = Math.min(20, s);
+      applyDebug();
+      rerender();
     }
     let last = 0;
     let shown = 0;
@@ -222,6 +237,10 @@ export default function Duel() {
       drawDuel(c, m, art, wide, side, reduced.current);
       if (ms - shown > 30 || phase !== m.phase) {
         shown = ms;
+        if (m.phase === 'shop' && phase !== 'shop') {
+          // 상점이 열리면 아직 다음 단계 갑옷이 남아 있으면 [황금갑옷] 탭부터 보여준다
+          setShopTab(m.armorTier < 3 ? 'armor' : 'vip');
+        }
         phase = m.phase;
         frame(v => v + 1);
       }
@@ -247,6 +266,12 @@ export default function Duel() {
       }
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (m.phase === 'shop') {
+        // 상점에서는 Space 를 완전히 막는다 — 패기 연타가 상점을 스킵하지 못하게.
+        if (e.code === 'Space') {
+          e.preventDefault();
+          return;
+        }
+        if (m.inputLocked) return;
         if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
           e.preventDefault();
           buy(Number(e.code.slice(-1)) - 1);
@@ -257,9 +282,17 @@ export default function Duel() {
           reroll();
           return;
         }
-        if (e.code === 'Enter' || e.code === 'Space') {
+        if (e.code === 'Enter') {
           e.preventDefault();
           leave();
+        }
+        return;
+      }
+      if (m.phase === 'win' || m.phase === 'lose') {
+        // 승리·패배 화면은 입력 락(0.9초) 뒤 명시적 클릭 또는 Enter 로만 다시 시작한다.
+        if (e.code === 'Enter' && !e.repeat && !m.inputLocked) {
+          e.preventDefault();
+          startRun();
         }
         return;
       }
@@ -274,7 +307,8 @@ export default function Duel() {
       e.preventDefault();
       sound.unlock();
       if (m.phase !== 'fight') {
-        if (!e.repeat && (m.phase === 'intro' || m.phase === 'lose' || m.phase === 'win')) startRun();
+        // 인트로에서만 시작 키 허용 (전투 중 연타로 승리 화면이 새 런으로 넘어가지 않게)
+        if (m.phase === 'intro' && !e.repeat) startRun();
         return;
       }
       if (m.rushing) {
@@ -284,6 +318,7 @@ export default function Duel() {
       if (e.code === 'KeyE' || e.code === 'Space') {
         if (m.canRush) {
           m.startRush();
+          guardHeld.current = false;
           return;
         }
       }
@@ -327,8 +362,85 @@ export default function Duel() {
   const enemyPct = Math.max(0, Math.min(100, (m.enemyHp / stage.hp) * 100));
   const attackName = m.activeAttack?.def.name ?? (m.rushing ? '황금도끼 러시' : '다음 공격 대기');
   const tauntReady = m.time >= m.tauntCooldownUntil;
-  const owned = Object.keys(m.owned).filter(id => m.owned[id] > 0);
+  const owned = Object.keys(m.owned).filter(id => m.owned[id] > 0 && ITEM_MAP[id]);
   const armorTier = m.armorTier;
+  const locked = m.phase === 'shop' && m.inputLocked;
+  const nextArmor = m.armorOffer();
+  const armorNextDef = nextArmor ? ITEM_MAP[nextArmor.id] : null;
+
+  const armorTab = (
+    <ul className="du-armorlist">
+      {ARMOR_ITEMS.map(item => {
+        const tier = item.armor ?? 0;
+        const isOwned = m.has(item.id);
+        const isNext = !!nextArmor && nextArmor.id === item.id;
+        const canBuy = isNext && m.gold >= item.price && !locked;
+        const needPrev = !!item.requires && !m.has(item.requires);
+        return (
+          <li
+            key={item.id}
+            className={
+              'du-tier du-tier--' + item.tone +
+              (isOwned ? ' is-owned' : '') +
+              (isNext ? ' is-next' : '') +
+              (needPrev ? ' is-locked' : '')
+            }
+          >
+            <span className="du-tier__no">{tier}단계</span>
+            <ItemIcon id={item.icon} size={62} className="du-tier__icon" />
+            <div className="du-tier__body">
+              <b className="du-tier__name">{item.name}</b>
+              <span className="du-badge">{item.badge}</span>
+              <p className="du-tier__desc">{item.desc}</p>
+            </div>
+            <div className="du-tier__side">
+              {isOwned ? (
+                <span className="du-tier__owned">착용 중 ✓</span>
+              ) : needPrev ? (
+                <span className="du-tier__need">이전 단계 필요</span>
+              ) : (
+                <>
+                  <em className="du-tier__price">{item.price} G</em>
+                  <button type="button" disabled={!canBuy} onClick={buyArmor}>
+                    {locked ? '준비 중…' : m.gold < item.price ? '골드 부족' : tier === 1 ? '구매' : '강화'}
+                  </button>
+                </>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const vipTab = (
+    <ul className="du-offers">
+      {m.offers.map((offer: ShopOffer, i) => {
+        const item = ITEM_MAP[offer.id];
+        if (!item) return null;
+        const afford = m.gold >= offer.price && !offer.sold && !locked;
+        return (
+          <li
+            key={offer.id + i}
+            className={'du-offer du-offer--' + item.tone + (offer.sold ? ' is-sold' : '') + (afford ? '' : ' is-poor')}
+          >
+            <div className="du-offer__top">
+              <ItemIcon id={item.icon} size={54} className="du-offer__icon" />
+              <div className="du-offer__title">
+                <b>{item.name}</b>
+                <em>{offer.price} G</em>
+              </div>
+            </div>
+            <span className="du-badge">{item.badge}</span>
+            <p>{item.desc}</p>
+            <button type="button" disabled={!afford} onClick={() => buy(i)}>
+              {offer.sold ? '구매 완료' : locked ? '준비 중…' : m.gold < offer.price ? '골드 부족' : `구매 (${i + 1})`}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   const shopOverlay = m.phase === 'shop' ? (
     <div className="du-shopcover">
@@ -338,8 +450,8 @@ export default function Duel() {
             <p className="du-kicker">GRAN TESORO SHOP · STAGE {m.stageIndex + 1} CLEAR</p>
             <h2>그란 테소로 상점</h2>
             <p className="du-shop__lead">
-              테소로 님이 하사품을 내려주신다. <b className="t-gold">골드</b>로 황금갑옷과 변태 패시브를 사고 다음 해적에게
-              걸어 들어가라.
+              테소로 님이 하사품을 내려주신다. <b className="t-gold">골드</b>로 <b className="t-gold">황금갑옷</b>을 단계별로 강화하고,{' '}
+              <b className="t-pink">VIP 상점</b>에서 변태 패시브와 원작 간부 아이템을 사라.
             </p>
           </div>
           <div className="du-wallet">
@@ -349,43 +461,55 @@ export default function Duel() {
           </div>
         </div>
 
-        <ul className="du-offers">
-          {m.offers.map((offer: ShopOffer, i) => {
-            const item = ITEM_MAP[offer.id];
-            if (!item) return null;
-            const afford = m.gold >= offer.price && !offer.sold;
-            return (
-              <li
-                key={offer.id + i}
-                className={'du-offer du-offer--' + item.tone + (offer.sold ? ' is-sold' : '') + (afford ? '' : ' is-poor')}
-              >
-                <div className="du-offer__top">
-                  <span className="du-offer__icon" aria-hidden="true">
-                    {item.armor ? '🛡' : item.tone === 'pink' ? '♥' : item.tone === 'red' ? '✖' : '✦'}
-                  </span>
-                  <b>{item.name}</b>
-                  <em>{offer.price} G</em>
-                </div>
-                <p>{item.desc}</p>
-                <button type="button" disabled={!afford} onClick={() => buy(i)}>
-                  {offer.sold ? '구매 완료' : afford ? `구매 (${i + 1})` : '골드 부족'}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-
-        <div className="du-shop__foot">
-          <button type="button" className="du-ghost" onClick={reroll} disabled={m.gold < m.rerollPrice}>
-            리롤 ({m.rerollPrice} G) <small>R</small>
+        <div className="du-tabs" role="tablist" aria-label="상점 탭">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={shopTab === 'armor'}
+            className={'du-tab' + (shopTab === 'armor' ? ' is-active' : '')}
+            onClick={() => setShopTab('armor')}
+          >
+            👑 테소로 황금갑옷
+            <small>{armorTier} / 3 단계</small>
           </button>
-          <button type="button" className="du-primary" onClick={leave}>
-            다음 스테이지로 <small>ENTER</small>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={shopTab === 'vip'}
+            className={'du-tab' + (shopTab === 'vip' ? ' is-active' : '')}
+            onClick={() => setShopTab('vip')}
+          >
+            🎰 VIP 상점
+            <small>간부 능력 · 카지노 아이템</small>
           </button>
         </div>
-        <p className="du-shop__note">
-          보유: {owned.length === 0 ? '아직 아무것도 없다 — 첫 상점에는 황금갑옷이 반드시 진열된다.' : owned.map(id => ITEM_MAP[id]?.short ?? id).join(' · ')}
-        </p>
+
+        {shopTab === 'armor' ? armorTab : vipTab}
+
+        {shopTab === 'armor' && armorNextDef && (
+          <p className="du-shop__hint">
+            다음 단계: <b className="t-gold">{armorNextDef.name}</b> ({armorNextDef.price} G) — {armorNextDef.badge}
+          </p>
+        )}
+
+        <div className="du-shop__foot">
+          {shopTab === 'vip' ? (
+            <button type="button" className="du-ghost" onClick={reroll} disabled={locked || m.gold < m.rerollPrice}>
+              리롤 ({m.rerollPrice} G) <small>R</small>
+            </button>
+          ) : (
+            <span className="du-shop__tabnote">황금갑옷은 이 탭에서 단계별로 고정 구매 · 강화</span>
+          )}
+          <button type="button" className="du-primary" onClick={leave} disabled={locked}>
+            다음 스테이지로 <small>{locked ? '입력 잠금…' : 'ENTER'}</small>
+          </button>
+        </div>
+        {locked && <p className="du-shop__note">상점 문이 열리는 중… 연타로 상점을 넘기지 못하도록 {m.inputLockLeft.toFixed(1)}초 입력 잠금.</p>}
+        {!locked && (
+          <p className="du-shop__note">
+            보유: {owned.length === 0 ? '아직 아무것도 없다 — [👑 테소로 황금갑옷] 탭에서 1단계부터 사라.' : owned.map(id => ITEM_MAP[id]?.short ?? id).join(' · ')}
+          </p>
+        )}
       </div>
     </div>
   ) : null;
@@ -403,8 +527,9 @@ export default function Duel() {
               <p className="du-card__lead">
                 다이스는 <b className="t-pink">맨몸</b>으로 시작한다. 해적의 공격을 <b className="t-pink">일부러 맞으면</b>{' '}
                 기모찌가 폭발적으로 차오르고, <b className="t-blue">무장색 패기</b>는 죽지 않을 때만 쓰는 생존기다.{' '}
-                <b className="t-gold">도발</b>로 강공격을 끌어내고, 스테이지마다 열리는{' '}
-                <b className="t-gold">그란 테소로 상점</b>에서 <b className="t-gold">테소로님의 황금갑옷</b>을 사 입어라.
+                <b className="t-gold">도발</b>로 강공격을 끌어내고, 기모찌가 100%가 되면 무대 중앙에 뜨는{' '}
+                <b className="t-gold">황금도끼 러시!</b> 버튼(E)을 눌러라. 스테이지마다 열리는{' '}
+                <b className="t-gold">그란 테소로 상점</b>에서 <b className="t-gold">테소로 황금갑옷</b>을 단계별로 강화하라.
               </p>
               <ol className="du-roster">
                 {STAGES.map((s, i) => (
@@ -415,9 +540,9 @@ export default function Duel() {
                   </li>
                 ))}
               </ol>
-              <p className="du-card__note">전원 극장판 《ONE PIECE FILM GOLD》 최종결전 블랙레더 복장.</p>
+              <p className="du-card__note">전원 극장판 《ONE PIECE FILM GOLD》 최종결전 블랙레더 복장. 적 체력은 전보다 5배 이상 단단해졌다.</p>
               <button type="button" className="du-primary" onClick={startRun}>
-                전투 시작 <small>{KEYS.guard} 패기 · {KEYS.taunt} 도발</small>
+                전투 시작 <small>{KEYS.guard} 패기 · {KEYS.taunt} 도발 · {KEYS.rush} 러시</small>
               </button>
             </>
           )}
@@ -430,8 +555,8 @@ export default function Duel() {
                 {armorTier > 0 ? ' 테소로 님의 황금갑옷도 끝까지 빛났다.' : ' 맨몸으로 전부 받아냈다 — 진성 변태다.'}
               </p>
               <p className="du-card__stat">{statLine(m)}</p>
-              <button type="button" className="du-primary" onClick={startRun}>
-                처음부터 다시
+              <button type="button" className="du-primary" onClick={startRun} disabled={m.inputLocked}>
+                {m.inputLocked ? '잠시만…' : '처음부터 다시'}
               </button>
             </>
           )}
@@ -443,8 +568,8 @@ export default function Duel() {
                 {stage.name}({stage.title})에게 쓰러졌다. 죽을 것 같을 때만 패기, 나머지는 맨몸으로 맞아 기모찌를 모아라.
               </p>
               <p className="du-card__stat">{statLine(m)}</p>
-              <button type="button" className="du-primary" onClick={startRun}>
-                다시 도전
+              <button type="button" className="du-primary" onClick={startRun} disabled={m.inputLocked}>
+                {m.inputLocked ? '잠시만…' : '다시 도전'}
               </button>
             </>
           )}
@@ -511,14 +636,14 @@ export default function Duel() {
             <div className="du-panel">
               <div className="du-panel__head">
                 <span className={'du-armor' + (armorTier > 0 ? ' is-on' : '')} aria-hidden="true">
-                  {armorTier > 0 ? '🛡' : '♥'}
+                  {armorTier > 0 ? <ItemIcon id={'armor' + armorTier} size={30} /> : '♥'}
                 </span>
                 <div>
                   <b>다이스</b>
                   <em>{armorLabel(armorTier)}</em>
                 </div>
               </div>
-              <Bar label="내 체력" value={m.hp} max={RULES.playerHp} tone="hp" />
+              <Bar label="내 체력" value={m.hp} max={m.maxHp} tone="hp" />
               <Bar label="무장색 패기" value={m.haki} max={100} tone="guard" note={m.guardBroken ? '봉인!' : undefined} />
               <Bar
                 label={charged ? '기모찌 MAX!' : m.rushing ? '황금도끼 러시' : '기모찌'}
@@ -531,16 +656,21 @@ export default function Duel() {
             <div className="du-panel du-panel--items">
               <p className="du-panel__title">장착 아이템</p>
               {owned.length === 0 ? (
-                <p className="du-empty">맨몸이다. 첫 스테이지 클리어 후 상점에서 황금갑옷을 사라.</p>
+                <p className="du-empty">맨몸이다. 첫 스테이지 클리어 후 상점 [👑 테소로 황금갑옷] 탭에서 황금갑옷을 사라.</p>
               ) : (
-                <ul className="du-items">
+                <ul className="du-items du-items--grid">
                   {owned.map(id => {
                     const item = ITEM_MAP[id];
                     if (!item) return null;
+                    const used = id === 'turtle-chip' && m.turtleUsed;
                     return (
-                      <li key={id} className={'du-item du-item--' + item.tone}>
+                      <li
+                        key={id}
+                        className={'du-item du-item--' + item.tone + (used ? ' is-used' : '')}
+                        title={item.name + ' — ' + item.badge}
+                      >
+                        <ItemIcon id={item.icon} size={30} />
                         <b>{item.short}</b>
-                        <span>{item.name}</span>
                       </li>
                     );
                   })}
@@ -558,7 +688,7 @@ export default function Duel() {
                   <kbd>{KEYS.taunt}</kbd> 도발 → 즉시 강공격 유도
                 </li>
                 <li>
-                  <kbd>{KEYS.rush}</kbd> 황금도끼 러시 (기모찌 100%)
+                  <kbd>{KEYS.rush}</kbd> 황금도끼 러시 (기모찌 100% · 무대 중앙 버튼)
                 </li>
                 <li>
                   <kbd>ESC</kbd> 일시 정지
@@ -598,6 +728,24 @@ export default function Duel() {
 
             <div className={'du-stage' + (m.armored ? ' is-armored' : '')}>
               <canvas ref={canvas} aria-label="다이스와 밀짚모자 해적의 정면 결투" />
+              {online && charged && !m.rushing && (
+                <button
+                  type="button"
+                  className="du-rush-fab"
+                  aria-label="황금도끼 러시 발동 (E)"
+                  onPointerDown={e => {
+                    e.preventDefault();
+                    rushTap();
+                  }}
+                  onContextMenu={e => e.preventDefault()}
+                >
+                  <AxeIcon size={54} className="du-rush-fab__icon" />
+                  <span className="du-rush-fab__text">
+                    <b>황금도끼 러시!</b>
+                    <small>탭 또는 <kbd>E</kbd></small>
+                  </span>
+                </button>
+              )}
             </div>
 
             <div className={'du-call du-call--' + hint.tone} aria-live="polite">
@@ -612,7 +760,7 @@ export default function Duel() {
                   'du-btn du-btn--guard' +
                   (m.isGuarding() ? ' is-on' : '') +
                   (m.guardBroken ? ' is-broken' : '') +
-                  (m.rushing ? ' is-dim' : '')
+                  (m.rushing ? ' is-rapid' : '')
                 }
                 disabled={!online}
                 aria-pressed={m.isGuarding()}
@@ -630,8 +778,8 @@ export default function Duel() {
                 }}
                 onContextMenu={e => e.preventDefault()}
               >
-                패기
-                <small>{m.guardBroken ? '봉인 중' : '맞는 순간이 승부'}</small>
+                {m.rushing ? '연타!!' : '패기'}
+                <small>{m.rushing ? '황금도끼를 미친 듯이 눌러라' : m.guardBroken ? '봉인 중' : '맞는 순간이 승부'}</small>
               </button>
               <button
                 type="button"
@@ -646,25 +794,13 @@ export default function Duel() {
                 도발
                 <small>{tauntReady ? '강공격 유도 · 기모찌 2배' : '쿨다운 ' + Math.max(0, m.tauntCooldownUntil - m.time).toFixed(1) + 's'}</small>
               </button>
-              <button
-                type="button"
-                className={'du-btn du-btn--rush' + (charged ? ' is-ready' : '') + (m.rushing ? ' is-on' : '')}
-                disabled={!online || (!charged && !m.rushing)}
-                onPointerDown={e => {
-                  e.preventDefault();
-                  rushDown();
-                }}
-                onContextMenu={e => e.preventDefault()}
-              >
-                {m.rushing ? '연타!!' : '황금도끼'}
-                <small>{m.rushing ? '미친 듯이 눌러라' : charged ? '러시 발동' : '기모찌 100%에서 해금'}</small>
-              </button>
             </div>
 
             <div className="du-legend" aria-label="판정 안내">
               <span className="du-chip du-chip--pink">맨몸 피격 = 기모찌 폭발</span>
               <span className="du-chip du-chip--blue">패기는 생존기</span>
               <span className="du-chip du-chip--gold">도발 강공격 = 기모찌 2배</span>
+              <span className="du-chip du-chip--gold">기모찌 100% → 중앙 황금도끼 버튼(E)</span>
             </div>
           </section>
 
@@ -701,7 +837,8 @@ export default function Duel() {
                 <li>HP가 낮을수록 기모찌 배수가 오른다.</li>
                 <li>패기로 막으면 살지만 기모찌는 거의 없다.</li>
                 <li>도발 강공격은 맨몸으로 맞으면 2배.</li>
-                <li>상점에서 황금갑옷 티어를 올린다.</li>
+                <li>기모찌 100%에서 무대 중앙 황금도끼 러시!(E).</li>
+                <li>상점 [황금갑옷] 탭에서 1→2→3단계로 강화한다.</li>
               </ul>
             </div>
           </aside>
