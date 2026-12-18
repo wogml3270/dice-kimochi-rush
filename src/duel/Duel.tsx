@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  ARMOR_ITEMS,
+  ARMOR_PARTS,
+  ARMOR_PART_IDS,
+  ARMOR_PART_MAP,
   DuelModel,
   ITEM_MAP,
   RULES,
   STAGES,
   runShopHotkey,
   shopHotkey,
+  type ArmorPartId,
   type DuelMode,
   type DuelSettings,
   type GuardKey,
@@ -15,21 +18,26 @@ import {
 } from './model';
 import {
   applyMetaEvent,
+  armorPartUpgradeCost,
   buyUpgrade as buyUpgradeMeta,
   clearMeta,
+  drawArmorPart,
+  equipPart,
+  isPartEquipped,
   loadMeta,
   perksFromMeta,
   resetUpgrades as resetUpgradesMeta,
   saveMeta,
-  selectPreviewArmor,
+  toggleEquippedPart,
   type MetaState,
   type UpgradeId,
 } from './meta';
 import { drawDuel, drawFrameDebug, loadDuelArt } from './render';
 import { DuelSound } from './sound';
-import { AxeIcon, ItemIcon } from './icons';
+import { AxeIcon, FistIcon, ItemIcon } from './icons';
 import Lobby, { SettingsPanel } from './Lobby';
 import GuideModal from './GuideModal';
+import DevPanel from './DevPanel';
 import './duel.css';
 
 type Vars = CSSProperties & Record<`--${string}`, string>;
@@ -67,7 +75,7 @@ function Bar({
   );
 }
 
-/** 키 코드 → 방어 키. Space·K·J 만 방어이고 E(황금도끼 러시)는 방어 키가 아니다 (DKR-02) */
+/** 키 코드 → 방어 키. Space·K·J 만 방어이고 E(필살기 러시)는 방어 키가 아니다 (DKR-02) */
 function guardKeyOf(code: string): GuardKey | null {
   if (code === 'Space') return 'space';
   if (code === 'KeyK') return 'k';
@@ -75,25 +83,41 @@ function guardKeyOf(code: string): GuardKey | null {
   return null;
 }
 
-function armorLabel(tier: number) {
-  return tier === 0 ? '맨몸 (기본 복장)' : tier === 1 ? '황금갑옷 1단계 · 건틀릿 & 각반' : tier === 2 ? '황금갑옷 2단계 · 황금 흉갑' : '황금갑옷 3단계 · 완전체';
+function armorLabel(parts: ArmorPartId[] | readonly ArmorPartId[]): string {
+  if (parts.length === 0) return '맨몸 (기본 복장)';
+  if (parts.length >= ARMOR_PARTS.length) return '완전한 황금갑옷';
+  return '황금갑옷 ' + parts.length + '부위 · ' + parts.map(id => ARMOR_PART_MAP[id]?.name ?? '').join(' + ');
 }
 
 function statLine(m: DuelModel) {
-  return `격파 ${m.phase === 'win' ? STAGES.length : m.stageIndex}/${STAGES.length} · 맨몸 피격 ${m.stats.naked}회 · 저스트 패기 ${m.stats.just}회 · 도발 ${m.stats.taunts}회 · 러시 ${m.stats.rushes}회 · 기모찌 ${m.stats.kimochiEarned}`;
+  return `격파 ${m.phase === 'win' ? STAGES.length : m.stageIndex}/${STAGES.length} · 맨몸 피격 ${m.stats.naked}회 · 저스트 패기 ${m.stats.just}회 · 도발 ${m.stats.taunts}회 · 필살기 ${m.stats.rushes}회 · 기모찌 ${m.stats.kimochiEarned}`;
 }
 
 function SettingsModal({
   meta,
   onChange,
   onReset,
+  onPreview,
   onClose,
 }: {
   meta: MetaState;
   onChange: (patch: Partial<DuelSettings>) => void;
   onReset: () => void;
+  onPreview: (kind: 'sfx' | 'voice') => void;
   onClose: () => void;
 }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && !e.repeat) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
   return (
     <div className="du-modal" role="dialog" aria-modal="true" aria-label="설정" onClick={onClose}>
       <div className="du-modal__box du-modal__box--settings" onClick={e => e.stopPropagation()}>
@@ -107,7 +131,7 @@ function SettingsModal({
           </button>
         </header>
         <div className="du-modal__scroll">
-          <SettingsPanel meta={meta} onChange={onChange} onReset={onReset} />
+          <SettingsPanel meta={meta} onChange={onChange} onReset={onReset} onPreview={onPreview} />
         </div>
         <footer className="du-modal__foot">
           <button type="button" className="du-primary" onClick={onClose}>
@@ -118,6 +142,13 @@ function SettingsModal({
     </div>
   );
 }
+
+type GachaState = {
+  stage: 'ready' | 'result';
+  partId: ArmorPartId | null;
+  duplicate: boolean;
+  goldReward: number;
+};
 
 export default function Duel() {
   const [sound] = useState(() => new DuelSound());
@@ -140,6 +171,9 @@ export default function Duel() {
   );
   const [showGuide, setShowGuide] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showDev, setShowDev] = useState(() => new URLSearchParams(location.search).has('dev'));
+  const [gacha, setGacha] = useState<GachaState | null>(null);
+  const [gachaDone, setGachaDone] = useState(false);
   const [lobbyMode, setLobbyMode] = useState<DuelMode>('normal');
   const lobbyModeRef = useRef(lobbyMode);
   lobbyModeRef.current = lobbyMode;
@@ -154,6 +188,10 @@ export default function Duel() {
   guideOpenRef.current = showGuide;
   const settingsOpenRef = useRef(false);
   settingsOpenRef.current = showSettings;
+  const devOpenRef = useRef(false);
+  devOpenRef.current = showDev;
+  const gachaRef = useRef<GachaState | null>(null);
+  gachaRef.current = gacha;
   const reduced = useRef(false);
   const debugSlow = useRef(1);
   const rerender = () => frame(v => v + 1);
@@ -165,7 +203,7 @@ export default function Duel() {
     setMeta(next);
   };
 
-  // ── 모델 → 메타 이벤트 연결 (칩 획득·도감 해금·최고 기록 갱신) ──
+  // ── 모델 → 메타 이벤트 연결 (골드 획득·도감 해금·최고 기록 갱신) ──
   useEffect(() => {
     m.onMetaEvent = ev => {
       pushMeta(applyMetaEvent(metaRef.current, ev));
@@ -176,7 +214,7 @@ export default function Duel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [m]);
 
-  // ── 메타 변경 → 모델 보너스·설정, 사운드 음량에 즉시 반영 ──
+  // ── 메타 변경 → 모델 보너스·장착 갑옷·설정, 사운드 음량에 즉시 반영 ──
   useEffect(() => {
     m.setPerks(perksFromMeta(meta));
     m.setSettings(meta.settings);
@@ -189,8 +227,6 @@ export default function Duel() {
   const applyDebug = () => {
     const params = new URLSearchParams(location.search);
     if (!params.has('debug')) return;
-    const stage = Number(params.get('stage'));
-    if (Number.isFinite(stage) && stage > 1) m.startAt(Math.min(STAGES.length - 1, stage - 1));
     const kimochi = Number(params.get('kimochi'));
     if (Number.isFinite(kimochi) && kimochi > 0) m.kimochi = Math.min(RULES.maxKimochi, kimochi);
     const hp = Number(params.get('enemyhp'));
@@ -198,10 +234,10 @@ export default function Duel() {
     const gold = Number(params.get('gold'));
     if (Number.isFinite(gold) && gold > 0) m.gold = gold;
     if (params.has('armor')) {
-      m.owned['tesoro-armor'] = 1;
-      const tier = Number(params.get('armor'));
-      if (tier >= 2) m.owned['tesoro-armor-2'] = 1;
-      if (tier >= 3) m.owned['tesoro-armor-3'] = 1;
+      // ?armor=1..4 → 앞에서부터 N부위 장착 (검증용)
+      const n = Math.max(0, Math.min(4, Number(params.get('armor')) || 0));
+      m.setPerks({ armorParts: ARMOR_PART_IDS.slice(0, n) });
+      if (n > 0) m.hp = Math.min(m.maxHp, m.hp + 0);
     }
     const vip = params.get('vip');
     if (vip) {
@@ -236,6 +272,8 @@ export default function Duel() {
       m.phase === 'intro' ? (lobbyModeRef.current === 'endless' && metaRef.current.cleared ? 'endless' : 'normal') : m.mode;
     sound.unlock();
     guardHeld.current = false;
+    setGacha(null);
+    setGachaDone(false);
     m.setPerks(perksFromMeta(metaRef.current));
     m.setSettings(metaRef.current.settings);
     m.start(mode);
@@ -245,6 +283,8 @@ export default function Duel() {
   const goLobby = () => {
     sound.unlock();
     guardHeld.current = false;
+    setGacha(null);
+    setGachaDone(false);
     m.resetRun(0);
     rerender();
   };
@@ -284,22 +324,117 @@ export default function Duel() {
     sound.play('ui');
     pushMeta(resetUpgradesMeta(metaRef.current));
   };
-  const chooseArmor = (tier: number) => {
+  const togglePart = (id: ArmorPartId) => {
     sound.unlock();
     sound.play('ui');
-    pushMeta(selectPreviewArmor(metaRef.current, tier));
+    const next = toggleEquippedPart(metaRef.current, id);
+    if (next === metaRef.current) return;
+    pushMeta(next);
+    m.setPerks(perksFromMeta(next));
+    rerender();
   };
   const changeSettings = (patch: Partial<DuelSettings>) => {
-    pushMeta({
+    const next = {
       ...metaRef.current,
       settings: { ...metaRef.current.settings, ...patch },
-    });
+    };
+    pushMeta(next);
+  };
+  const previewSound = (kind: 'sfx' | 'voice') => {
+    sound.unlock();
+    if (kind === 'voice') sound.previewVoice();
+    else sound.previewSfx();
   };
   const resetSaveData = () => {
     const next = clearMeta();
     metaRef.current = next;
     setMeta(next);
     setLobbyMode('normal');
+    setGacha(null);
+    setGachaDone(false);
+    m.setPerks(perksFromMeta(next));
+  };
+
+  // ── 골드 뽑기 (4스테이지 클리어) ──
+  const openGachaModal = () => {
+    sound.unlock();
+    setGacha({ stage: 'ready', partId: null, duplicate: false, goldReward: 0 });
+  };
+  const drawGacha = () => {
+    sound.unlock();
+    sound.play('armor');
+    const res = drawArmorPart(metaRef.current, Math.random);
+    pushMeta(res.meta);
+    setGachaDone(true);
+    setGacha({ stage: 'result', partId: res.partId, duplicate: res.duplicate, goldReward: res.goldReward });
+  };
+  const equipFromGacha = (id: ArmorPartId) => {
+    sound.unlock();
+    sound.play('armor');
+    const next = equipPart(metaRef.current, id);
+    pushMeta(next);
+    m.setPerks(perksFromMeta(next));
+    rerender();
+  };
+
+  // ── DEV 핸들러 ──
+  const devStage = (index: number) => {
+    sound.unlock();
+    guardHeld.current = false;
+    setGacha(null);
+    setGachaDone(false);
+    m.startAt(index);
+    setShowDev(false);
+    rerender();
+  };
+  const devShop = () => {
+    sound.unlock();
+    guardHeld.current = false;
+    setGacha(null);
+    m.devOpenShop(0);
+    setShopTab('armor');
+    setShowDev(false);
+    rerender();
+  };
+  const devWin = () => {
+    sound.unlock();
+    guardHeld.current = false;
+    m.devJumpWin();
+    setGachaDone(false);
+    setGacha({ stage: 'ready', partId: null, duplicate: false, goldReward: 0 });
+    setShowDev(false);
+    rerender();
+  };
+  const devLose = () => {
+    sound.unlock();
+    guardHeld.current = false;
+    setGacha(null);
+    m.devJumpLose();
+    setShowDev(false);
+    rerender();
+  };
+  const devGacha = () => {
+    sound.unlock();
+    if (m.phase !== 'win') {
+      m.devJumpWin();
+    }
+    setGachaDone(false);
+    setGacha({ stage: 'ready', partId: null, duplicate: false, goldReward: 0 });
+    setShowDev(false);
+    rerender();
+  };
+  const devLobby = () => {
+    goLobby();
+    setShowDev(false);
+  };
+  const devMeta = (next: MetaState) => {
+    pushMeta(next);
+    m.setPerks(perksFromMeta(metaRef.current));
+    rerender();
+  };
+  const devResetSave = () => {
+    resetSaveData();
+    rerender();
   };
 
   const guardDown = () => {
@@ -341,9 +476,18 @@ export default function Duel() {
     m.buyOffer(i);
     rerender();
   };
-  const buyArmor = () => {
+  const upgradePart = (id: ArmorPartId) => {
     sound.unlock();
-    m.buyArmor();
+    m.upgradePart(id);
+    rerender();
+  };
+  const togglePartInShop = (id: ArmorPartId) => {
+    sound.unlock();
+    sound.play('ui');
+    const next = toggleEquippedPart(metaRef.current, id);
+    if (next === metaRef.current) return;
+    pushMeta(next);
+    m.setPerks(perksFromMeta(next));
     rerender();
   };
   const reroll = () => {
@@ -410,29 +554,36 @@ export default function Duel() {
     let last = 0;
     let shown = 0;
     let phase = m.phase;
-    let side = 480;
-    let wide = 480;
+    let wide = 860;
+    let high = 440;
     const resize = () => {
       const rect = el.getBoundingClientRect();
       const dpr = Math.min(devicePixelRatio || 1, 2);
-      side = Math.max(1, Math.round(rect.height * dpr));
+      high = Math.max(1, Math.round(rect.height * dpr));
       wide = Math.max(1, Math.round(rect.width * dpr));
       el.width = wide;
-      el.height = side;
+      el.height = high;
     };
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     resize();
+    let prevPhase = m.phase;
     const tick = (ms: number) => {
       m.step((last ? (ms - last) / 1000 : 0) / debugSlow.current);
       last = ms;
-      drawDuel(c, m, art, wide, side, reduced.current);
+      drawDuel(c, m, art, wide, high, reduced.current);
       if (ms - shown > 30 || phase !== m.phase) {
         shown = ms;
         if (m.phase === 'shop' && phase !== 'shop') {
-          // 상점이 열리면 아직 다음 단계 갑옷이 남아 있으면 [황금갑옷] 탭부터 보여준다
-          setShopTab(m.armorTier < 3 ? 'armor' : 'vip');
+          // 상점이 열리면 [👑 황금갑옷] 탭을 먼저 보여준다
+          setShopTab('armor');
         }
+        if (m.phase === 'win' && prevPhase !== 'win') {
+          // 4스테이지 클리어 → 🎁 테소로 황금갑옷 뽑기 모달
+          setGacha({ stage: 'ready', partId: null, duplicate: false, goldReward: 0 });
+          setGachaDone(false);
+        }
+        prevPhase = m.phase;
         phase = m.phase;
         frame(v => v + 1);
       }
@@ -448,12 +599,20 @@ export default function Duel() {
   }, [m, art, inLobby]);
 
   useEffect(() => {
-    if (new URLSearchParams(location.search).has('debug')) {
+    if (new URLSearchParams(location.search).has('debug') || new URLSearchParams(location.search).has('dev')) {
       Object.assign(window, { __duel: m });
     }
     const onKey = (e: KeyboardEvent) => {
       // 가이드 모달이 ESC 를 먼저 잡아 닫은 경우 등 — 이미 처리된 키는 무시한다
       if (e.defaultPrevented) return;
+      if (devOpenRef.current) return;
+      if (gachaRef.current) {
+        if (e.code === 'Escape' && gachaRef.current.stage === 'result') {
+          e.preventDefault();
+          setGacha(null);
+        }
+        return;
+      }
       if (e.code === 'Escape' && !e.repeat) {
         if (guideOpenRef.current) {
           e.preventDefault();
@@ -532,7 +691,7 @@ export default function Duel() {
       if (guardKey) m.pressGuardKey(guardKey);
     };
     const onUp = (e: KeyboardEvent) => {
-      // E(황금도끼 러시)는 방어 키가 아니다 — 떼도 방어 자세를 건드리지 않는다 (DKR-02)
+      // E(필살기 러시)는 방어 키가 아니다 — 떼도 방어 자세를 건드리지 않는다 (DKR-02)
       const guardKey = guardKeyOf(e.code);
       if (!guardKey) return;
       m.releaseGuardKey(guardKey);
@@ -568,6 +727,24 @@ export default function Duel() {
     );
   }
 
+  const devOverlay = showDev ? (
+    <DevPanel
+      meta={meta}
+      model={m}
+      sound={sound}
+      onMeta={devMeta}
+      onRerender={rerender}
+      onStage={devStage}
+      onShop={devShop}
+      onWin={devWin}
+      onLose={devLose}
+      onGacha={devGacha}
+      onLobby={devLobby}
+      onResetSave={devResetSave}
+      onClose={() => setShowDev(false)}
+    />
+  ) : null;
+
   // ── 풀스크린 로비 (phase === 'intro') ──
   if (inLobby) {
     return (
@@ -580,16 +757,29 @@ export default function Duel() {
           onStart={startRun}
           onBuyUpgrade={buyUpgrade}
           onResetUpgrades={resetUpgrades}
-          onSelectPreviewArmor={chooseArmor}
-          onSettingsChange={changeSettings}
-          onResetMeta={resetSaveData}
+          onTogglePart={togglePart}
           onOpenGuide={openGuide}
+          onOpenSettings={openSettingsModal}
+          onOpenDev={() => {
+            sound.unlock();
+            setShowDev(true);
+          }}
           onUi={() => {
             sound.unlock();
             sound.play('ui');
           }}
         />
         {showGuide && <GuideModal onClose={() => setShowGuide(false)} />}
+        {showSettings && (
+          <SettingsModal
+            meta={meta}
+            onChange={changeSettings}
+            onReset={resetSaveData}
+            onPreview={previewSound}
+            onClose={() => setShowSettings(false)}
+          />
+        )}
+        {devOverlay}
       </>
     );
   }
@@ -600,52 +790,58 @@ export default function Duel() {
   const stage = m.stage;
   const enemyMax = m.enemyMaxHp;
   const enemyPct = Math.max(0, Math.min(100, (m.enemyHp / enemyMax) * 100));
-  const attackName = m.activeAttack?.def.name ?? (m.rushing ? '황금도끼 러시' : '다음 공격 대기');
+  const nextHit = m.nextHit();
+  const goldenAxe = m.hasGoldenAxe;
+  const attackName = m.activeAttack?.def.name ?? (m.rushing ? (m.rushStyle === 'axe' ? '황금도끼 러시' : '아이언 피스트 러시') : '대기 중');
   const tauntReady = m.time >= m.tauntCooldownUntil;
   const owned = Object.keys(m.owned).filter(id => m.owned[id] > 0 && ITEM_MAP[id]);
-  const armorTier = m.armorTier;
   const locked = m.phase === 'shop' && m.inputLocked;
-  const nextArmor = m.armorOffer();
-  const armorNextDef = nextArmor ? ITEM_MAP[nextArmor.id] : null;
   const stageBadge =
     m.mode === 'endless' ? `무한 ${m.cycle + 1}바퀴 · ${m.stageIndex + 1}/${STAGES.length}` : `STAGE ${m.stageIndex + 1}/${STAGES.length}`;
 
   const armorTab = (
     <ul className="du-armorlist">
-      {ARMOR_ITEMS.map(item => {
-        const tier = item.armor ?? 0;
-        const isOwned = m.has(item.id);
-        const isNext = !!nextArmor && nextArmor.id === item.id;
-        const canBuy = isNext && m.gold >= item.price && !locked;
-        const needPrev = !!item.requires && !m.has(item.requires);
+      {ARMOR_PARTS.map(part => {
+        const unlocked = meta.collection.armorParts.includes(part.id);
+        const equipped = m.hasPart(part.id);
+        const level = m.partLevels[part.id] ?? 1;
+        const cost = armorPartUpgradeCost(part.id, level);
+        const maxed = level >= RULES.armorPartMaxLevel;
+        const canUpgrade = unlocked && !locked && cost !== null && m.gold >= cost;
         return (
           <li
-            key={item.id}
+            key={part.id}
             className={
-              'du-tier du-tier--' + item.tone +
-              (isOwned ? ' is-owned' : '') +
-              (isNext ? ' is-next' : '') +
-              (needPrev ? ' is-locked' : '')
+              'du-tier du-tier--gold' +
+              (unlocked ? ' is-owned' : ' is-locked') +
+              (equipped ? ' is-equipped' : '')
             }
           >
-            <span className="du-tier__no">{tier}단계</span>
-            <ItemIcon id={item.icon} size={62} className="du-tier__icon" />
+            <span className="du-tier__no">{part.slot}</span>
+            <ItemIcon id={part.icon} size={62} className="du-tier__icon" />
             <div className="du-tier__body">
-              <b className="du-tier__name">{item.name}</b>
-              <span className="du-badge">{item.badge}</span>
-              <p className="du-tier__desc">{item.desc}</p>
+              <b className="du-tier__name">{unlocked ? part.name : '??? (미해금)'}</b>
+              <span className="du-badge">{part.badge}</span>
+              <p className="du-tier__desc">
+                {unlocked ? part.desc : '4스테이지까지 클리어하고 🎁 테소로 황금갑옷 뽑기에서 이 부위를 해금한다.'}
+              </p>
             </div>
             <div className="du-tier__side">
-              {isOwned ? (
-                <span className="du-tier__owned">착용 중 ✓</span>
-              ) : needPrev ? (
-                <span className="du-tier__need">이전 단계 필요</span>
+              {!unlocked ? (
+                <span className="du-tier__need">🔒 뽑기로 해금</span>
               ) : (
                 <>
-                  <em className="du-tier__price">{item.price} G</em>
-                  <button type="button" disabled={!canBuy} onClick={buyArmor}>
-                    {locked ? '준비 중…' : m.gold < item.price ? '골드 부족' : tier === 1 ? '구매' : '강화'}
+                  <span className="du-tier__owned">{equipped ? '착용 중 ✓' : '미장착'} · Lv.{level}</span>
+                  <button type="button" onClick={() => togglePartInShop(part.id)}>
+                    {equipped ? '해제' : '착용'}
                   </button>
+                  {maxed ? (
+                    <span className="du-tier__need">강화 MAX</span>
+                  ) : (
+                    <button type="button" disabled={!canUpgrade} onClick={() => upgradePart(part.id)}>
+                      {locked ? '준비 중…' : m.gold < (cost ?? 0) ? '골드 부족' : `강화 ${cost} G`}
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -692,13 +888,13 @@ export default function Duel() {
             <p className="du-kicker">GRAN TESORO SHOP · STAGE {m.stageNumber} CLEAR</p>
             <h2>그란 테소로 상점</h2>
             <p className="du-shop__lead">
-              골드로 <b className="t-gold">황금갑옷</b>을 강화하고 <b className="t-pink">VIP 아이템</b>을 사라.
+              골드로 <b className="t-gold">황금갑옷 부위</b>를 강화·착용하고 <b className="t-pink">VIP 아이템</b>을 사라.
             </p>
           </div>
           <div className="du-wallet">
-            <span>보유 골드</span>
-            <b>{m.gold}</b>
-            <em>{armorLabel(armorTier)}</em>
+            <span>보유 골드 (GOLD)</span>
+            <b>{m.gold} G</b>
+            <em>{armorLabel(m.equippedParts)}</em>
           </div>
         </div>
 
@@ -711,7 +907,7 @@ export default function Duel() {
             onClick={() => setShopTab('armor')}
           >
             👑 테소로 황금갑옷
-            <small>{armorTier} / 3 단계</small>
+            <small>{m.equippedParts.length} / 4 부위</small>
           </button>
           <button
             type="button"
@@ -727,9 +923,9 @@ export default function Duel() {
 
         {shopTab === 'armor' ? armorTab : vipTab}
 
-        {shopTab === 'armor' && armorNextDef && (
+        {shopTab === 'armor' && (
           <p className="du-shop__hint">
-            다음 단계: <b className="t-gold">{armorNextDef.name}</b> ({armorNextDef.price} G) — {armorNextDef.badge}
+            해금한 부위는 <b className="t-gold">착용·해제</b>가 로비 인벤토리와 연동된다. 강화는 이번 런에서만 유효(최대 Lv.{RULES.armorPartMaxLevel}).
           </p>
         )}
 
@@ -757,12 +953,19 @@ export default function Duel() {
               <h2>해적단 전원 격파!</h2>
               <p>
                 프랑키 · 상디 · 조로 · 루피를 모두 눕혔다. 다이스의 접대는 여기서 끝난다.
-                {armorTier > 0 ? ' 테소로 님의 황금갑옷도 끝까지 빛났다.' : ' 맨몸으로 전부 받아냈다 — 진성 변태다.'}
+                {goldenAxe ? ' 테소로 님의 황금갑옷도 끝까지 빛났다.' : ' 맨몸으로 전부 받아냈다 — 진성 변태다.'}
               </p>
               <p className="du-card__stat">{statLine(m)}</p>
               <p className="du-card__chips">
-                이번 런 획득 🪙 테소로 칩 <b>+{m.chipsEarned}</b>
+                이번 런 획득 🪙 골드 <b>+{m.goldEarned} G</b>
               </p>
+              {!gachaDone ? (
+                <button type="button" className="du-card__gacha" onClick={openGachaModal} disabled={m.inputLocked}>
+                  🎁 테소로 황금갑옷 뽑기
+                </button>
+              ) : (
+                <p className="du-card__gacha-done">🎁 테소로 황금갑옷 뽑기 완료</p>
+              )}
               <div className="du-card__actions">
                 <button type="button" className="du-primary" onClick={startRun} disabled={m.inputLocked}>
                   {m.inputLocked ? '잠시만…' : '다시 도전'}
@@ -782,7 +985,7 @@ export default function Duel() {
               </p>
               <p className="du-card__stat">{statLine(m)}</p>
               <p className="du-card__chips">
-                이번 런 획득 🪙 테소로 칩 <b>+{m.chipsEarned}</b>
+                이번 런 획득 🪙 골드 <b>+{m.goldEarned} G</b>
               </p>
               <div className="du-card__actions">
                 <button type="button" className="du-primary" onClick={startRun} disabled={m.inputLocked}>
@@ -808,6 +1011,76 @@ export default function Duel() {
       </div>
     ) : null;
 
+  const gachaOverlay = gacha ? (
+    <div
+      className="du-gacha"
+      role="dialog"
+      aria-modal="true"
+      aria-label="테소로 황금갑옷 뽑기"
+      onClick={() => {
+        if (gacha.stage === 'result') setGacha(null);
+      }}
+    >
+      <div className="du-gacha__box" onClick={e => e.stopPropagation()}>
+        {gacha.stage === 'ready' ? (
+          <>
+            <p className="du-kicker">ALL CLEAR REWARD · GRAN TESORO</p>
+            <h2>🎁 테소로 황금갑옷 뽑기</h2>
+            <p className="du-gacha__lead">4스테이지 루피까지 모두 격파했다! 뽑기를 눌러 황금갑옷 4부위 중 하나를 해금하자.</p>
+            <ul className="du-gacha__parts">
+              {ARMOR_PARTS.map(part => {
+                const owned = meta.collection.armorParts.includes(part.id);
+                return (
+                  <li key={part.id} className={owned ? 'is-owned' : ''}>
+                    {owned ? <ItemIcon id={part.icon} size={38} /> : <span aria-hidden="true">?</span>}
+                    <b>{part.slot}</b>
+                    <em>{owned ? part.name : '미보유'}</em>
+                  </li>
+                );
+              })}
+            </ul>
+            <button type="button" className="du-gacha__draw" onClick={drawGacha}>
+              🎁 뽑기!
+            </button>
+            <button type="button" className="du-ghost" onClick={() => setGacha(null)}>
+              나중에 (승리 화면에서 다시 열기)
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="du-kicker">{gacha.partId ? 'GET!! · NEW ARMOR PART' : 'DUPLICATE · GOLD BONUS'}</p>
+            {gacha.partId ? (
+              <div className="du-gacha__result">
+                <span className="du-gacha__icon">
+                  <ItemIcon id={ARMOR_PART_MAP[gacha.partId].icon} size={96} />
+                </span>
+                <h2>{ARMOR_PART_MAP[gacha.partId].name} GET!</h2>
+                <em>{ARMOR_PART_MAP[gacha.partId].slot} 슬롯</em>
+                <p>{ARMOR_PART_MAP[gacha.partId].desc}</p>
+                <span className="du-badge">{ARMOR_PART_MAP[gacha.partId].badge}</span>
+                {isPartEquipped(meta, gacha.partId) ? (
+                  <p className="du-gacha__equipped">장착 중 ✓ — 인벤토리에서 언제든 해제할 수 있다</p>
+                ) : (
+                  <button type="button" className="du-primary" onClick={() => equipFromGacha(gacha.partId!)}>
+                    바로 장착하기
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="du-gacha__result">
+                <h2>중복! 골드 보상 +{gacha.goldReward} G</h2>
+                <p>이미 4부위를 모두 모았다. 대신 골드가 적립됐다.</p>
+              </div>
+            )}
+            <button type="button" className="du-ghost" onClick={() => setGacha(null)}>
+              확인
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  ) : null;
+
   return (
     <main className={'duel duel--battle' + (touch ? ' duel--touch' : '') + (phone ? ' duel--phone' : '')}>
       <div className="duel__shell">
@@ -820,12 +1093,12 @@ export default function Duel() {
           </div>
           <div className="du-head__wallet" aria-label="보유 골드">
             <span>GOLD</span>
-            <b>{m.gold}</b>
-            <i className={armorTier > 0 ? 'is-armored' : ''}>{armorTier > 0 ? '🛡 ' + armorLabel(armorTier) : '맨몸'}</i>
+            <b>{m.gold} G</b>
+            <i className={goldenAxe ? 'is-armored' : ''}>{goldenAxe ? '🛡 ' + armorLabel(m.equippedParts) : '맨몸'}</i>
           </div>
           <div className="du-head__tools">
             <button type="button" onClick={openGuide}>
-              ? 가이드
+              가이드
             </button>
             <button type="button" aria-label="설정" onClick={openSettingsModal}>
               ⚙️
@@ -836,151 +1109,181 @@ export default function Duel() {
           </div>
         </header>
 
-        <div className="du-body">
-          <aside className="du-rail du-rail--player" aria-label="다이스 상태">
-            <div className="du-panel">
-              <div className="du-panel__head">
-                <span className={'du-armor' + (armorTier > 0 ? ' is-on' : '')} aria-hidden="true">
-                  {armorTier > 0 ? <ItemIcon id={'armor' + armorTier} size={30} /> : '♥'}
-                </span>
-                <div>
-                  <b>다이스</b>
-                  <em>{armorLabel(armorTier)}</em>
-                </div>
-              </div>
-              <Bar label="내 체력" value={m.hp} max={m.maxHp} tone="hp" />
+        {/* 전투 HUD — 무대 바로 위 좌: 다이스(체력·패기·기모찌) / 우: 적(이름·체력·다음 공격 예고) */}
+        <div className="du-hud" aria-label="전투 HUD">
+          <section className="du-hud__card du-hud__card--player">
+            <div className="du-hud__name">
+              <span className="du-hud__badge">다이스</span>
+              <b>DICE</b>
+              <em className={goldenAxe ? 'is-armored' : ''}>
+                {goldenAxe ? '🪓 ' + armorLabel(m.equippedParts) : '👊 맨몸 · 아이언 피스트'}
+              </em>
+            </div>
+            <div className="du-hud__bars">
+              <Bar label="체력" value={m.hp} max={m.maxHp} tone="hp" />
               <Bar label="무장색 패기" value={m.haki} max={100} tone="guard" note={m.guardBroken ? '봉인!' : undefined} />
               <Bar
-                label={charged ? '기모찌 MAX!' : m.rushing ? '황금도끼 러시' : '기모찌'}
+                label={
+                  charged
+                    ? goldenAxe
+                      ? '기모찌 MAX! 황금도끼 러시!'
+                      : '기모찌 MAX! 아이언 피스트!'
+                    : m.rushing
+                      ? m.rushStyle === 'axe'
+                        ? '황금도끼 러시'
+                        : '아이언 피스트 러시'
+                      : '기모찌'
+                }
                 value={m.kimochiDisplay}
                 max={RULES.maxKimochi}
                 tone="kimochi"
               />
             </div>
-
             {owned.length > 0 && (
-              <div className="du-panel du-panel--items" aria-label="보유 아이템">
-                <ul className="du-items du-items--grid">
-                  {owned.map(id => {
-                    const item = ITEM_MAP[id];
-                    if (!item) return null;
-                    const used = id === 'turtle-chip' && m.turtleUsed;
-                    return (
-                      <li
-                        key={id}
-                        className={'du-item du-item--' + item.tone + (used ? ' is-used' : '')}
-                        title={item.name + ' — ' + item.badge}
-                      >
-                        <ItemIcon id={item.icon} size={30} />
-                        <b>{item.short}</b>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
+              <ul className="du-items du-items--hud" aria-label="보유 아이템">
+                {owned.map(id => {
+                  const item = ITEM_MAP[id];
+                  if (!item) return null;
+                  const used = id === 'turtle-chip' && m.turtleUsed;
+                  return (
+                    <li
+                      key={id}
+                      className={'du-item du-item--' + item.tone + (used ? ' is-used' : '')}
+                      title={item.name + ' — ' + item.badge}
+                    >
+                      <ItemIcon id={item.icon} size={24} />
+                      <b>{item.short}</b>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </aside>
+          </section>
 
-          <section className="du-main">
-            <div className="du-boss" aria-label="상대 상태" style={{ '--accent': stage.accent } as Vars}>
-              <div className="du-boss__name">
-                <span className="du-boss__tag">밀짚모자 {m.stageNumber}</span>
-                <b>{stage.name}</b>
-                <em>{stage.title}</em>
-                <span className="du-boss__hp">
-                  {m.enemyHp}
-                  <small>/{enemyMax}</small>
-                </span>
-              </div>
-              <div className="du-bar du-bar--boss">
-                <div className="du-bar__track">
-                  <i style={{ width: enemyPct + '%' }} />
-                </div>
-              </div>
-              <div className="du-boss__foot">
-                <span className={'du-next' + (m.rushing ? ' is-rush' : '')}>{attackName}</span>
-                <span className="du-boss__pips" aria-hidden="true">
-                  {STAGES.map((s, i) => (
-                    <i key={s.id} className={i < m.stageIndex ? 'is-done' : i === m.stageIndex ? 'is-now' : ''} />
-                  ))}
-                </span>
+          <section className="du-hud__card du-hud__card--enemy" style={{ '--accent': stage.accent } as Vars}>
+            <div className="du-hud__name">
+              <span className="du-hud__tag">{stageBadge}</span>
+              <b>{stage.name}</b>
+              <em>{stage.title}</em>
+              <span className="du-hud__hp">
+                {m.enemyHp}
+                <small>/{enemyMax}</small>
+              </span>
+            </div>
+            <div className="du-bar du-bar--boss">
+              <div className="du-bar__track">
+                <i style={{ width: enemyPct + '%' }} />
               </div>
             </div>
-
-            <div className={'du-stage' + (m.armored ? ' is-armored' : '')}>
-              <canvas ref={canvas} aria-label="다이스와 밀짚모자 해적의 정면 결투" />
-              {online && charged && !m.rushing && (
-                <button
-                  type="button"
-                  className="du-rush-fab"
-                  aria-label="황금도끼 러시 발동 (E)"
-                  onPointerDown={e => {
-                    e.preventDefault();
-                    rushTap();
-                  }}
-                  onContextMenu={e => e.preventDefault()}
-                >
-                  <AxeIcon size={54} className="du-rush-fab__icon" />
-                  <span className="du-rush-fab__text">
-                    <b>황금도끼 러시!</b>
-                    <small>탭 또는 <kbd>E</kbd></small>
-                  </span>
-                </button>
-              )}
-            </div>
-
-            <div className={'du-call du-call--' + hint.tone + (hint.text ? '' : ' is-empty')} aria-live="polite">
-              <span className="du-call__dot" aria-hidden="true" />
-              <span>{hint.text}</span>
-            </div>
-
-            <div className="du-controls" aria-label="조작">
-              <button
-                type="button"
-                className={
-                  'du-btn du-btn--guard' +
-                  (m.isGuarding() ? ' is-on' : '') +
-                  (m.guardBroken ? ' is-broken' : '') +
-                  (m.rushing ? ' is-rapid' : '')
-                }
-                disabled={!online}
-                aria-pressed={m.isGuarding()}
-                onPointerDown={e => {
-                  e.preventDefault();
-                  guardDown();
-                }}
-                onPointerUp={e => {
-                  e.preventDefault();
-                  guardUp();
-                }}
-                onPointerCancel={guardUp}
-                onPointerLeave={() => {
-                  if (guardHeld.current) guardUp();
-                }}
-                onContextMenu={e => e.preventDefault()}
-              >
-                {m.rushing ? '연타!!' : '패기'}
-                <small>{m.rushing ? '황금도끼 연타' : m.guardBroken ? '봉인 중' : '맞는 순간이 승부'}</small>
-              </button>
-              <button
-                type="button"
-                className={'du-btn du-btn--taunt' + (m.canTaunt ? ' is-ready' : '') + (m.rushing ? ' is-dim' : '')}
-                disabled={!online || m.rushing}
-                onPointerDown={e => {
-                  e.preventDefault();
-                  tauntDown();
-                }}
-                onContextMenu={e => e.preventDefault()}
-              >
-                도발
-                <small>{tauntReady ? '강공격 유도' : '쿨다운 ' + Math.max(0, m.tauntCooldownUntil - m.time).toFixed(1) + 's'}</small>
-              </button>
+            <div className="du-hud__next">
+              <span className="du-hud__next-label">다음 공격</span>
+              <b className={nextHit && nextHit.lead <= RULES.justWindow ? 'is-now' : ''}>{attackName}</b>
+              <em className="du-hud__next-time">
+                {nextHit
+                  ? nextHit.lead <= RULES.justWindow
+                    ? '지금!! 패기!'
+                    : `${nextHit.lead.toFixed(1)}초 후 · ${nextHit.weight === 'heavy' ? '강' : nextHit.weight === 'mid' ? '중' : '약'}`
+                  : m.rushing
+                    ? '연타!'
+                    : ''}
+              </em>
+              <span className="du-hud__pips" aria-hidden="true">
+                {STAGES.map((s, i) => (
+                  <i key={s.id} className={i < m.stageIndex ? 'is-done' : i === m.stageIndex ? 'is-now' : ''} />
+                ))}
+              </span>
             </div>
           </section>
         </div>
 
+        <div className={'du-stage' + (goldenAxe ? ' is-armored' : '')}>
+          <canvas ref={canvas} aria-label="와이드 무대 — 다이스와 밀짚모자 해적의 정면 결투" />
+          {online && charged && !m.rushing && (
+            <button
+              type="button"
+              className={'du-rush-fab' + (goldenAxe ? '' : ' du-rush-fab--fist')}
+              aria-label={goldenAxe ? '황금도끼 러시 발동 (E)' : '아이언 피스트 발동 (E)'}
+              onPointerDown={e => {
+                e.preventDefault();
+                rushTap();
+              }}
+              onContextMenu={e => e.preventDefault()}
+            >
+              {goldenAxe ? (
+                <AxeIcon size={54} className="du-rush-fab__icon" />
+              ) : (
+                <FistIcon size={54} className="du-rush-fab__icon" />
+              )}
+              <span className="du-rush-fab__text">
+                <b>{goldenAxe ? '황금도끼 러시!' : '아이언 피스트!'}</b>
+                <small>
+                  {goldenAxe ? '탭 또는 ' : '주사위 박치기 · '}
+                  <kbd>E</kbd>
+                </small>
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div className={'du-call du-call--' + hint.tone + (hint.text ? '' : ' is-empty')} aria-live="polite">
+          <span className="du-call__dot" aria-hidden="true" />
+          <span>{hint.text}</span>
+        </div>
+
+        <div className="du-controls" aria-label="조작">
+          <button
+            type="button"
+            className={
+              'du-btn du-btn--guard' +
+              (m.isGuarding() ? ' is-on' : '') +
+              (m.guardBroken ? ' is-broken' : '') +
+              (m.rushing ? ' is-rapid' : '')
+            }
+            disabled={!online}
+            aria-pressed={m.isGuarding()}
+            onPointerDown={e => {
+              e.preventDefault();
+              guardDown();
+            }}
+            onPointerUp={e => {
+              e.preventDefault();
+              guardUp();
+            }}
+            onPointerCancel={guardUp}
+            onPointerLeave={() => {
+              if (guardHeld.current) guardUp();
+            }}
+            onContextMenu={e => e.preventDefault()}
+          >
+            {m.rushing ? '연타!!' : '패기'}
+            <small>
+              {m.rushing
+                ? m.rushStyle === 'axe'
+                  ? '황금도끼 연타'
+                  : '주사위 박치기 연타'
+                : m.guardBroken
+                  ? '봉인 중'
+                  : '맞는 순간이 승부'}
+            </small>
+          </button>
+          <button
+            type="button"
+            className={'du-btn du-btn--taunt' + (m.canTaunt ? ' is-ready' : '') + (m.rushing ? ' is-dim' : '')}
+            disabled={!online || m.rushing}
+            onPointerDown={e => {
+              e.preventDefault();
+              tauntDown();
+            }}
+            onContextMenu={e => e.preventDefault()}
+          >
+            도발
+            <small>{tauntReady ? '강공격 유도' : '쿨다운 ' + Math.max(0, m.tauntCooldownUntil - m.time).toFixed(1) + 's'}</small>
+          </button>
+        </div>
+
         {overlay}
         {shopOverlay}
+        {gachaOverlay}
       </div>
       {showGuide && <GuideModal onClose={() => setShowGuide(false)} />}
       {showSettings && (
@@ -988,9 +1291,11 @@ export default function Duel() {
           meta={meta}
           onChange={changeSettings}
           onReset={resetSaveData}
+          onPreview={previewSound}
           onClose={() => setShowSettings(false)}
         />
       )}
+      {devOverlay}
     </main>
   );
 }

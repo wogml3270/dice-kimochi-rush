@@ -1,7 +1,22 @@
-import { DuelModel, RULES, SIZE, SPOT, clamp, mix, type ActiveAttack, type FxTone } from './model';
+import {
+  DuelModel,
+  RULES,
+  SPOT,
+  WORLD,
+  ARMOR_PARTS,
+  clamp,
+  mix,
+  type ActiveAttack,
+  type ArmorPartId,
+  type FxTone,
+} from './model';
 
-/** 갑판 테두리(무대 프레임) — 전투 판정과는 무관한 장식 좌표 */
-const ARENA = { left: 44, right: 436, top: 158, bottom: 438 } as const;
+const W = WORLD.w;
+const H = WORLD.h;
+const CX = W / 2;
+
+/** 갑판 테두리(무대 프레임) — 전투 판정과는 무관한 장식 좌표 (와이드) */
+const ARENA = { left: 26, right: W - 26, top: 148, bottom: H - 14 } as const;
 
 const COL = {
   ink: '#0b0a12',
@@ -167,77 +182,81 @@ let deck: HTMLCanvasElement | undefined;
 function paintShip(c: Ctx) {
   const rnd = seeded(20261216);
 
-  // Sky
-  const sky = c.createLinearGradient(0, 0, 0, 122);
+  // Sky (0..96)
+  const sky = c.createLinearGradient(0, 0, 0, 100);
   sky.addColorStop(0, '#0a0820');
   sky.addColorStop(0.45, '#24163c');
   sky.addColorStop(0.78, '#55294c');
   sky.addColorStop(1, '#a04e42');
   c.fillStyle = sky;
-  c.fillRect(0, 0, SIZE, 122);
+  c.fillRect(0, 0, W, 100);
 
   // Setting sun glow on horizon
-  const sun = c.createRadialGradient(240, 112, 4, 240, 112, 96);
+  const sun = c.createRadialGradient(CX, 92, 4, CX, 92, 130);
   sun.addColorStop(0, 'rgba(255,190,120,0.85)');
   sun.addColorStop(0.32, 'rgba(255,140,90,0.36)');
   sun.addColorStop(1, 'rgba(255,120,90,0)');
   c.fillStyle = sun;
-  c.fillRect(90, 0, 300, 130);
-  ellipse(c, 240, 108, 26, 18, 'rgba(255,205,140,0.85)');
+  c.fillRect(CX - 190, 0, 380, 118);
+  ellipse(c, CX, 86, 38, 26, 'rgba(255,205,140,0.85)');
 
   // Stars
-  for (let i = 0; i < 46; i++) {
-    const x = rnd() * SIZE;
-    const y = rnd() * 78;
-    const s = 0.5 + rnd() * 1.2;
-    ellipse(c, x, y, s, s, `rgba(255,240,220,${0.25 + rnd() * 0.55})`);
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * W;
+    const y = rnd() * 64;
+    const sz = 0.5 + rnd() * 1.3;
+    ellipse(c, x, y, sz, sz, `rgba(255,240,220,${0.25 + rnd() * 0.55})`);
   }
 
-  // Ocean
-  const sea = c.createLinearGradient(0, 106, 0, 164);
+  // Ocean (86..136)
+  const sea = c.createLinearGradient(0, 86, 0, 138);
   sea.addColorStop(0, '#173a4b');
   sea.addColorStop(0.4, '#0d2a3a');
   sea.addColorStop(1, '#071826');
   c.fillStyle = sea;
-  c.fillRect(0, 106, SIZE, 60);
-  // moon/sun reflection on water
+  c.fillRect(0, 86, W, 52);
+  // sun reflection on water
   for (let i = 0; i < 9; i++) {
-    const w = 42 - i * 3.2;
-    const y = 114 + i * 4.4;
-    ellipse(c, 240 + Math.sin(i * 1.3) * 8, y, Math.max(3, w), 1.1, `rgba(255,180,120,${0.32 - i * 0.03})`);
+    const w = 62 - i * 4.4;
+    const y = 96 + i * 4.0;
+    ellipse(c, CX + Math.sin(i * 1.3) * 10, y, Math.max(3, w), 1.1, `rgba(255,180,120,${0.32 - i * 0.03})`);
   }
 
-  // Ship aft wall / rail (y 118..160)
-  const wall = c.createLinearGradient(0, 118, 0, 162);
+  // Ship aft wall / rail (y 130..158)
+  const wall = c.createLinearGradient(0, 106, 0, 150);
   wall.addColorStop(0, '#3c2628');
   wall.addColorStop(1, '#241720');
   c.fillStyle = wall;
-  c.fillRect(0, 124, SIZE, 40);
-  // horizontal wall planks
+  c.fillRect(0, 108, W, 44);
   c.strokeStyle = 'rgba(18,10,14,0.6)';
   c.lineWidth = 1;
-  for (let y = 132; y < 162; y += 9) {
+  for (let y = 116; y < 152; y += 9) {
     c.beginPath();
     c.moveTo(0, y);
-    c.lineTo(SIZE, y);
+    c.lineTo(W, y);
     c.stroke();
   }
-  // mast behind
-  const mast = c.createLinearGradient(230, 0, 250, 0);
+  // mast behind (center)
+  const mast = c.createLinearGradient(CX - 9, 0, CX + 9, 0);
   mast.addColorStop(0, '#2a1a1a');
   mast.addColorStop(0.5, '#6b4632');
   mast.addColorStop(1, '#2a1a1a');
   c.fillStyle = mast;
-  c.fillRect(233, 0, 14, 128);
+  c.fillRect(CX - 8, 0, 16, 112);
   c.fillStyle = 'rgba(0,0,0,0.28)';
-  for (let y = 18; y < 126; y += 22) c.fillRect(233, y, 14, 2);
+  for (let y = 16; y < 110; y += 20) c.fillRect(CX - 8, y, 16, 2);
   // crow's nest
-  path(c, [[218, 48], [262, 48], [254, 38], [226, 38]], '#4a3226', '#1a1014', 1.5);
-  path(c, [[220, 48], [260, 48], [258, 56], [222, 56]], '#33211c', '#1a1014', 1.5);
+  path(c, [[CX - 24, 38], [CX + 24, 38], [CX + 16, 28], [CX - 16, 28]], '#4a3226', '#1a1014', 1.5);
+  path(c, [[CX - 22, 38], [CX + 22, 38], [CX + 20, 47], [CX - 20, 47]], '#33211c', '#1a1014', 1.5);
   // rigging ropes
   c.strokeStyle = 'rgba(220,190,140,0.2)';
   c.lineWidth = 1;
-  for (const [x1, y1, x2, y2] of [[233, 10, 70, 124], [247, 10, 410, 124], [237, 50, 150, 124], [243, 50, 330, 124]]) {
+  for (const [x1, y1, x2, y2] of [
+    [CX - 8, 8, 70, 108],
+    [CX + 8, 8, W - 70, 108],
+    [CX - 4, 40, 150, 108],
+    [CX + 4, 40, W - 150, 108],
+  ]) {
     c.beginPath();
     c.moveTo(x1, y1);
     c.lineTo(x2, y2);
@@ -246,61 +265,59 @@ function paintShip(c: Ctx) {
 
   // Rail top beam & posts
   c.fillStyle = '#5a3c2b';
-  c.fillRect(0, 117, SIZE, 9);
+  c.fillRect(0, 102, W, 9);
   c.fillStyle = '#8a6540';
-  c.fillRect(0, 117, SIZE, 2.5);
+  c.fillRect(0, 102, W, 2.5);
   c.fillStyle = 'rgba(0,0,0,0.45)';
-  c.fillRect(0, 124.5, SIZE, 2);
-  for (let x = 20; x <= 460; x += 44) {
+  c.fillRect(0, 109.5, W, 2);
+  for (let x = 24; x <= W - 20; x += 52) {
     c.fillStyle = '#3f2a22';
-    c.fillRect(x - 4, 124, 8, 36);
+    c.fillRect(x - 4, 109, 8, 40);
     c.fillStyle = '#6d4c34';
-    c.fillRect(x - 4, 124, 2.5, 36);
-    ellipse(c, x, 120, 5, 4, '#c79a58');
-    ellipse(c, x, 120, 2.2, 1.8, '#5a3c2b');
+    c.fillRect(x - 4, 109, 2.5, 40);
+    ellipse(c, x, 105, 5, 4, '#c79a58');
+    ellipse(c, x, 105, 2.2, 1.8, '#5a3c2b');
   }
   // rope swags between posts
   c.strokeStyle = 'rgba(214,178,120,0.5)';
   c.lineWidth = 1.6;
-  for (let x = 20; x < 460; x += 44) {
+  for (let x = 24; x < W - 44; x += 52) {
     c.beginPath();
-    c.moveTo(x, 130);
-    c.quadraticCurveTo(x + 22, 144, x + 44, 130);
+    c.moveTo(x, 116);
+    c.quadraticCurveTo(x + 26, 132, x + 52, 116);
     c.stroke();
   }
 
-  // ── Deck floor (y 158..480) ──
-  const floor = c.createLinearGradient(0, 158, 0, 480);
+  // ── Deck floor (y 150..440) ──
+  const floor = c.createLinearGradient(0, 150, 0, H);
   floor.addColorStop(0, '#3a2a2b');
   floor.addColorStop(0.45, '#2d2126');
   floor.addColorStop(1, '#19131b');
   c.fillStyle = floor;
-  c.fillRect(0, 158, SIZE, 322);
+  c.fillRect(0, 150, W, H - 150);
 
   // Wooden planks (vertical strips) with staggered joints & grain
-  const plankW = 40;
-  for (let col = 0; col < SIZE / plankW; col++) {
+  const plankW = 46;
+  const deckH = H - 150;
+  for (let col = 0; col < Math.ceil(W / plankW); col++) {
     const x = col * plankW;
     const tint = 0.82 + rnd() * 0.3;
     c.fillStyle = `rgba(${Math.round(72 * tint)},${Math.round(50 * tint)},${Math.round(46 * tint)},0.55)`;
-    c.fillRect(x, 158, plankW, 322);
-    // grain
+    c.fillRect(x, 150, plankW, deckH);
     for (let g = 0; g < 4; g++) {
       const gx = x + 5 + rnd() * (plankW - 10);
       c.strokeStyle = `rgba(20,12,14,${0.14 + rnd() * 0.14})`;
       c.lineWidth = 1;
       c.beginPath();
-      c.moveTo(gx, 160);
-      c.bezierCurveTo(gx + rnd() * 6 - 3, 240, gx - rnd() * 6 + 3, 360, gx + rnd() * 4 - 2, 478);
+      c.moveTo(gx, 152);
+      c.bezierCurveTo(gx + rnd() * 6 - 3, 240, gx - rnd() * 6 + 3, 340, gx + rnd() * 4 - 2, H - 4);
       c.stroke();
     }
-    // seam
     c.fillStyle = 'rgba(10,6,10,0.62)';
-    c.fillRect(x - 0.8, 158, 1.6, 322);
-    // staggered horizontal joints with nails
+    c.fillRect(x - 0.8, 150, 1.6, deckH);
     for (let row = 0; row < 4; row++) {
-      const jy = 186 + row * 78 + (col % 2 ? 36 : 0);
-      if (jy > 476) continue;
+      const jy = 184 + row * 74 + (col % 2 ? 34 : 0);
+      if (jy > H - 8) continue;
       c.fillStyle = 'rgba(10,6,10,0.5)';
       c.fillRect(x, jy, plankW, 1.4);
       ellipse(c, x + 6, jy + 5, 1.4, 1.4, 'rgba(230,200,150,0.45)');
@@ -310,25 +327,24 @@ function paintShip(c: Ctx) {
 
   // Arena boundary: outer brass frame + inner glow line + corner brackets
   const L = ARENA.left, R = ARENA.right, T = ARENA.top, B = ARENA.bottom;
-  // slightly lighter deck inside the ring
-  const ringLight = c.createRadialGradient(240, 290, 30, 240, 290, 230);
+  const ringLight = c.createRadialGradient(CX, 292, 40, CX, 292, 430);
   ringLight.addColorStop(0, 'rgba(255,190,120,0.10)');
   ringLight.addColorStop(0.7, 'rgba(255,170,110,0.03)');
   ringLight.addColorStop(1, 'rgba(0,0,0,0)');
   c.fillStyle = ringLight;
-  roundRect(c, L, T, R - L, B - T, 20);
+  roundRect(c, L, T, R - L, B - T, 22);
   c.fill();
 
   c.save();
-  roundRect(c, L, T, R - L, B - T, 20);
+  roundRect(c, L, T, R - L, B - T, 22);
   c.strokeStyle = 'rgba(210,165,95,0.85)';
   c.lineWidth = 2.6;
   c.stroke();
-  roundRect(c, L - 6, T - 6, R - L + 12, B - T + 12, 24);
+  roundRect(c, L - 6, T - 6, R - L + 12, B - T + 12, 26);
   c.strokeStyle = 'rgba(120,80,60,0.8)';
   c.lineWidth = 1.4;
   c.stroke();
-  roundRect(c, L + 7, T + 7, R - L - 14, B - T - 14, 14);
+  roundRect(c, L + 8, T + 8, R - L - 16, B - T - 16, 16);
   c.strokeStyle = 'rgba(210,165,95,0.28)';
   c.lineWidth = 1.2;
   c.setLineDash([12, 8]);
@@ -346,26 +362,24 @@ function paintShip(c: Ctx) {
     c.restore();
   }
 
-  // center deck emblem: compass rose + anchor (low contrast brass inlay)
+  // center deck emblem: compass rose + anchor (low contrast brass inlay, wide)
   c.save();
-  c.translate(240, 300);
+  c.translate(CX, 296);
   c.globalAlpha = 0.3;
-  // compass rings
   c.strokeStyle = '#d9b16c';
   c.lineWidth = 3;
   c.beginPath();
-  c.ellipse(0, 0, 104, 92, 0, 0, Math.PI * 2);
+  c.ellipse(0, 0, 190, 104, 0, 0, Math.PI * 2);
   c.stroke();
   c.lineWidth = 1.2;
   c.beginPath();
-  c.ellipse(0, 0, 94, 82, 0, 0, Math.PI * 2);
+  c.ellipse(0, 0, 172, 92, 0, 0, Math.PI * 2);
   c.stroke();
   c.setLineDash([5, 7]);
   c.beginPath();
-  c.ellipse(0, 0, 86, 74, 0, 0, Math.PI * 2);
+  c.ellipse(0, 0, 158, 84, 0, 0, Math.PI * 2);
   c.stroke();
   c.setLineDash([]);
-  // compass rays
   for (let i = 0; i < 8; i++) {
     c.save();
     c.rotate((i * Math.PI) / 4);
@@ -373,7 +387,6 @@ function paintShip(c: Ctx) {
     path(c, [[0, -len], [6, -10], [0, 0], [-6, -10]], i % 2 ? '#b58b55' : '#e2bd7c');
     c.restore();
   }
-  // anchor
   c.strokeStyle = '#e2bd7c';
   c.lineWidth = 6;
   c.lineCap = 'round';
@@ -391,18 +404,17 @@ function paintShip(c: Ctx) {
   c.stroke();
   path(c, [[-28, 14], [-34, 28], [-18, 24]], '#e2bd7c');
   path(c, [[28, 14], [34, 28], [18, 24]], '#e2bd7c');
-  // rope around emblem
   c.strokeStyle = 'rgba(190,150,95,0.7)';
   c.lineWidth = 1.6;
   c.setLineDash([7, 4]);
   c.beginPath();
-  c.ellipse(0, 0, 112, 98, 0, 0, Math.PI * 2);
+  c.ellipse(0, 0, 204, 112, 0, 0, Math.PI * 2);
   c.stroke();
   c.setLineDash([]);
   c.restore();
 
   // corner bollards
-  for (const [bx, by] of [[34, 150], [446, 150], [34, 446], [446, 446]] as const) {
+  for (const [bx, by] of [[44, 146], [W - 44, 146], [44, H - 30], [W - 44, H - 30]] as const) {
     ellipse(c, bx, by + 4, 12, 5, 'rgba(0,0,0,0.45)');
     roundRect(c, bx - 8, by - 12, 16, 18, 4);
     c.fillStyle = '#5a3c2b';
@@ -412,7 +424,6 @@ function paintShip(c: Ctx) {
     c.stroke();
     ellipse(c, bx, by - 12, 9, 4.5, '#c79a58');
     ellipse(c, bx, by - 12, 4, 2, '#5a3c2b');
-    // rope coil
     c.strokeStyle = 'rgba(214,178,120,0.55)';
     c.lineWidth = 1.8;
     c.beginPath();
@@ -423,21 +434,21 @@ function paintShip(c: Ctx) {
   // deck lettering
   c.save();
   c.globalAlpha = 0.42;
-  label(c, 'G R A N D   L I N E   D E C K', 240, 471, '#c9a070', 10, 2);
+  label(c, 'G R A N D   L I N E   D E C K', CX, H - 6, '#c9a070', 11, 2);
   c.restore();
 
   // external vignette
-  const vg = c.createRadialGradient(240, 290, 190, 240, 290, 400);
+  const vg = c.createRadialGradient(CX, 290, 300, CX, 290, 680);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
   vg.addColorStop(1, 'rgba(4,2,10,0.6)');
   c.fillStyle = vg;
-  c.fillRect(0, 0, SIZE, SIZE);
+  c.fillRect(0, 0, W, H);
 
   // rope border around the whole deck edge
   c.strokeStyle = 'rgba(180,140,90,0.35)';
   c.lineWidth = 1.4;
   c.setLineDash([8, 6]);
-  c.strokeRect(6, 6, SIZE - 12, SIZE - 12);
+  c.strokeRect(6, 6, W - 12, H - 12);
   c.setLineDash([]);
 }
 
@@ -445,7 +456,8 @@ function ensureDeck(): HTMLCanvasElement | null {
   if (deck) return deck;
   if (typeof document === 'undefined') return null;
   const tile = document.createElement('canvas');
-  tile.width = tile.height = SIZE * 2;
+  tile.width = W * 2;
+  tile.height = H * 2;
   const g = tile.getContext('2d');
   if (!g) return null;
   g.scale(2, 2);
@@ -458,14 +470,14 @@ function drawDynamicBackdrop(c: Ctx, t: number, reduced: boolean) {
   // Ocean shimmer
   c.save();
   c.beginPath();
-  c.rect(0, 108, SIZE, 24);
+  c.rect(0, 88, W, 24);
   c.clip();
   for (let i = 0; i < 4; i++) {
-    const y = 111 + i * 5.4;
+    const y = 92 + i * 5.2;
     c.strokeStyle = `rgba(160,225,240,${0.1 + 0.06 * Math.sin(t * 1.5 + i)})`;
     c.lineWidth = 1.3;
     c.beginPath();
-    for (let x = 0; x <= SIZE; x += 16) {
+    for (let x = 0; x <= W; x += 16) {
       const yy = y + Math.sin(x * 0.05 + t * (1.2 + i * 0.25) + i) * (reduced ? 0.6 : 2.2);
       if (x === 0) c.moveTo(x, yy);
       else c.lineTo(x, yy);
@@ -478,11 +490,11 @@ function drawDynamicBackdrop(c: Ctx, t: number, reduced: boolean) {
   const wave = (x: number) => (reduced ? 0 : Math.sin(x * 0.09 - t * 5) * 4 + Math.sin(x * 0.04 + t * 2.3) * 2);
   c.save();
   c.beginPath();
-  c.moveTo(247, 28);
-  for (let x = 0; x <= 46; x += 4) c.lineTo(247 + x, 28 + wave(x) - x * 0.07);
-  for (let x = 46; x >= 0; x -= 4) c.lineTo(247 + x, 52 + wave(x) - x * 0.07);
+  c.moveTo(CX + 8, 18);
+  for (let x = 0; x <= 54; x += 4) c.lineTo(CX + 8 + x, 18 + wave(x) - x * 0.07);
+  for (let x = 54; x >= 0; x -= 4) c.lineTo(CX + 8 + x, 44 + wave(x) - x * 0.07);
   c.closePath();
-  const fg = c.createLinearGradient(247, 28, 292, 52);
+  const fg = c.createLinearGradient(CX + 8, 18, CX + 62, 44);
   fg.addColorStop(0, '#4a2c6b');
   fg.addColorStop(1, '#8a3d5c');
   c.fillStyle = fg;
@@ -490,43 +502,43 @@ function drawDynamicBackdrop(c: Ctx, t: number, reduced: boolean) {
   c.strokeStyle = 'rgba(212,164,90,0.8)';
   c.lineWidth = 1.3;
   c.stroke();
-  ellipse(c, 266 + wave(18) * 0.4, 39, 4.5, 4.5, 'rgba(245,200,120,0.85)');
+  ellipse(c, CX + 30 + wave(18) * 0.4, 30, 5, 5, 'rgba(245,200,120,0.85)');
   c.restore();
 
   // Hanging lantern glows
-  for (const lx of [62, 418]) {
+  for (const lx of [86, W - 86]) {
     const flick = 0.86 + 0.14 * Math.sin(t * 6 + lx);
-    const g = c.createRadialGradient(lx, 132, 2, lx, 132, 72 * flick);
+    const g = c.createRadialGradient(lx, 108, 2, lx, 108, 82 * flick);
     g.addColorStop(0, 'rgba(255,196,110,0.32)');
     g.addColorStop(0.4, 'rgba(255,160,80,0.11)');
     g.addColorStop(1, 'rgba(255,140,70,0)');
     c.fillStyle = g;
     c.beginPath();
-    c.arc(lx, 132, 72 * flick, 0, Math.PI * 2);
+    c.arc(lx, 108, 82 * flick, 0, Math.PI * 2);
     c.fill();
-    roundRect(c, lx - 6, 124, 12, 16, 3);
+    roundRect(c, lx - 6, 100, 12, 16, 3);
     c.fillStyle = '#ffd98a';
     c.fill();
     c.strokeStyle = '#3a2417';
     c.lineWidth = 1.5;
     c.stroke();
-    line(c, lx, 120, lx, 124, '#3a2417', 2);
+    line(c, lx, 96, lx, 100, '#3a2417', 2);
   }
 
   // Spotlight cones from top corners
   c.save();
   c.globalCompositeOperation = 'lighter';
-  for (const [sx, dir] of [[0, 1], [SIZE, -1]] as const) {
-    const sway = reduced ? 0 : Math.sin(t * 0.6 + (dir > 0 ? 0 : 1.7)) * 22;
-    const g = c.createLinearGradient(sx, 0, 240 + sway * dir * 0.5, 360);
+  for (const [sx, dir] of [[0, 1], [W, -1]] as const) {
+    const sway = reduced ? 0 : Math.sin(t * 0.6 + (dir > 0 ? 0 : 1.7)) * 26;
+    const g = c.createLinearGradient(sx, 0, CX + sway * dir * 0.5, 400);
     g.addColorStop(0, 'rgba(255,210,150,0.12)');
     g.addColorStop(1, 'rgba(255,210,150,0)');
     c.fillStyle = g;
     c.beginPath();
     c.moveTo(sx, 0);
-    c.lineTo(sx + dir * 26, 0);
-    c.lineTo(272 + sway * dir, 384);
-    c.lineTo(188 + sway * dir, 384);
+    c.lineTo(sx + dir * 34, 0);
+    c.lineTo(CX + 62 + sway * dir, 410);
+    c.lineTo(CX - 62 + sway * dir, 410);
     c.closePath();
     c.fill();
   }
@@ -534,9 +546,9 @@ function drawDynamicBackdrop(c: Ctx, t: number, reduced: boolean) {
 
   // Drifting dust motes
   if (!reduced) {
-    for (let i = 0; i < 16; i++) {
-      const px = (i * 97.3 + t * (8 + (i % 5) * 3)) % 480;
-      const py = 180 + ((i * 57.1 + Math.sin(t * 0.8 + i) * 14 + 250) % 250);
+    for (let i = 0; i < 24; i++) {
+      const px = (i * 97.3 + t * (8 + (i % 5) * 3)) % W;
+      const py = 170 + ((i * 57.1 + Math.sin(t * 0.8 + i) * 14 + 250) % 250);
       const a = 0.1 + 0.09 * Math.sin(t * 2 + i * 1.7);
       if (a > 0) ellipse(c, px, py, 1.6, 1.6, `rgba(255,220,160,${a})`);
     }
@@ -545,9 +557,9 @@ function drawDynamicBackdrop(c: Ctx, t: number, reduced: boolean) {
 
 // ───────────────────────────── fighters ─────────────────────────────
 
-const DICE_H = 202;
-const ENEMY_H: Record<string, number> = { franky: 196, sanji: 214, zoro: 198, luffy: 200 };
-const CHEST = { x: SPOT.dice.x + 4, y: SPOT.dice.y - 100 };
+const DICE_H = 248;
+const ENEMY_H: Record<string, number> = { franky: 236, sanji: 252, zoro: 240, luffy: 244 };
+const CHEST = { x: SPOT.dice.x + 4, y: SPOT.dice.y - 118 };
 
 /** 16프레임 시트에서 한 프레임을 발 기준으로 그린다 (프레임 간 흔들림 없음) */
 function sheetFrame(
@@ -706,6 +718,128 @@ function drawHakiBarrier(c: Ctx, t: number, reduced: boolean, intensity: number)
   c.restore();
 }
 
+/**
+ * 황금갑옷 부위별 금빛 장식 — 1~3부위만 장착했을 때 기본 복장 위에
+ * 실제로 장착한 부위(어깨·몸통·팔·다리)만 금빛으로 빛나게 덧그린다.
+ * 4부위를 모두 갖추면 완전한 황금갑옷 스프라이트를 쓴다.
+ */
+function drawArmorPlates(c: Ctx, x: number, feetY: number, h: number, parts: readonly ArmorPartId[], t: number, reduced: boolean) {
+  if (parts.length === 0) return;
+  const pulse = reduced ? 1 : 0.85 + 0.15 * Math.sin(t * 4);
+  const has = (id: ArmorPartId) => parts.includes(id);
+  c.save();
+
+  // 어깨 — 황금 견갑
+  if (has('pauldron')) {
+    for (const side of [-1, 1] as const) {
+      const px = x + side * h * 0.205;
+      const py = feetY - h * 0.665;
+      c.save();
+      c.translate(px, py);
+      c.rotate(side * -0.28);
+      ellipse(c, 0, 0, h * 0.07, h * 0.048, '#ffd253');
+      ellipse(c, side * h * 0.02, -h * 0.012, h * 0.046, h * 0.022, '#fff3b0');
+      ellipse(c, -side * h * 0.04, -h * 0.048, h * 0.02, h * 0.036, '#ffe27a');
+      ellipse(c, 0, 0, h * 0.07, h * 0.048, 'rgba(26,15,28,0.75)');
+      ellipse(c, 0, 0, h * 0.058, h * 0.036, '#ffd253');
+      ellipse(c, 0, -h * 0.004, h * 0.032, h * 0.015, '#fff3b0');
+      c.restore();
+    }
+  }
+
+  // 몸통 — 황금 흉갑
+  if (has('cuirass')) {
+    const px = x;
+    const py = feetY - h * 0.515;
+    c.save();
+    c.translate(px, py);
+    path(
+      c,
+      [
+        [-h * 0.1, -h * 0.085],
+        [0, -h * 0.105],
+        [h * 0.1, -h * 0.085],
+        [h * 0.085, h * 0.03],
+        [0, h * 0.085],
+        [-h * 0.085, h * 0.03],
+      ],
+      '#ffd253',
+      '#1a0f1c',
+      2.2,
+    );
+    path(
+      c,
+      [
+        [-h * 0.06, -h * 0.055],
+        [0, -h * 0.068],
+        [h * 0.06, -h * 0.055],
+        [h * 0.045, h * 0.012],
+        [0, h * 0.045],
+        [-h * 0.045, h * 0.012],
+      ],
+      '#fff0a0',
+    );
+    line(c, 0, -h * 0.07, 0, h * 0.06, '#b47422', 2);
+    c.restore();
+  }
+
+  // 팔 — 황금 건틀릿
+  if (has('gauntlet')) {
+    for (const side of [-1, 1] as const) {
+      const px = x + side * h * 0.255;
+      const py = feetY - h * 0.39;
+      ellipse(c, px, py, h * 0.058, h * 0.05, '#1a0f1c');
+      ellipse(c, px, py, h * 0.048, h * 0.04, '#ffd253');
+      ellipse(c, px - side * h * 0.012, py - h * 0.01, h * 0.024, h * 0.018, '#fff3b0');
+      ellipse(c, px + side * h * 0.018, py + h * 0.012, h * 0.014, h * 0.012, '#c9862a');
+    }
+  }
+
+  // 다리 — 황금 각반
+  if (has('greaves')) {
+    for (const side of [-1, 1] as const) {
+      const px = x + side * h * 0.085;
+      const py = feetY - h * 0.16;
+      c.save();
+      c.translate(px, py);
+      roundRect(c, -h * 0.048, -h * 0.1, h * 0.096, h * 0.19, h * 0.024);
+      c.fillStyle = '#ffd253';
+      c.fill();
+      c.strokeStyle = '#1a0f1c';
+      c.lineWidth = 2;
+      c.stroke();
+      roundRect(c, -h * 0.03, -h * 0.08, h * 0.024, h * 0.15, h * 0.012);
+      c.fillStyle = '#fff3b0';
+      c.fill();
+      c.restore();
+    }
+  }
+
+  // 금빛 아우라·반짝임
+  c.globalCompositeOperation = 'lighter';
+  const g = c.createRadialGradient(x, feetY - h * 0.5, h * 0.05, x, feetY - h * 0.5, h * 0.5);
+  g.addColorStop(0, rgba('gold', 0.14 * pulse));
+  g.addColorStop(1, rgba('gold', 0));
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(x, feetY - h * 0.5, h * 0.5, 0, Math.PI * 2);
+  c.fill();
+  if (!reduced) {
+    for (let i = 0; i < parts.length * 2; i++) {
+      const a = t * 1.8 + i * 1.3;
+      const sx = x + Math.cos(a) * h * (0.24 + (i % 2) * 0.08);
+      const sy = feetY - h * (0.35 + ((i * 0.13) % 0.45));
+      star(c, sx, sy, 4, 5 + (i % 2) * 2.5, 1.8, rgba(i % 2 ? 'gold' : 'white', 0.55 + 0.35 * Math.sin(t * 5 + i)), a);
+    }
+  }
+  c.restore();
+}
+
+/** 전투·로비 공용: 장착 부위에 따라 기본 복장 / 부분 금빛 장식 / 완전 황금갑옷 시트를 고른다 */
+function diceSheetFor(parts: readonly ArmorPartId[]) {
+  return parts.length >= 4 ? 'dice-armor' : 'dice-base';
+}
+
 function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   const p = SPOT.dice;
   const t = m.clock;
@@ -716,7 +850,8 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   const taunting = live && m.time - m.tauntAt < 1.15;
   const swingAge = m.time - m.lastSwingAt;
   const swinging = rushing && swingAge < 0.14;
-  const prefix = m.armored ? 'dice-armor' : 'dice-base';
+  const useAxeRush = rushing && m.rushStyle === 'axe';
+  const prefix = diceSheetFor(m.equippedParts);
 
   drawShadow(c, p.x, p.y + 3, 76);
 
@@ -760,8 +895,9 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     }
   }
 
-  // 러시 잔상 + 금빛 소용돌이
+  // 러시 잔상 + 소용돌이 (황금도끼=금빛 / 아이언 피스트=은백·청록)
   if (rushing) {
+    const rushTone: FxTone = m.rushStyle === 'axe' ? 'gold' : 'teal';
     const rushSheet = prefix + '-rush';
     const rf = Math.floor((m.time - m.rushAt) * 20) % SHEET.frames;
     for (let i = 1; i <= 3; i++) {
@@ -770,20 +906,20 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     c.save();
     c.globalCompositeOperation = 'lighter';
     const g = c.createRadialGradient(p.x, p.y - 76, 10, p.x, p.y - 76, 130);
-    g.addColorStop(0, rgba('gold', 0.26));
-    g.addColorStop(0.45, rgba('pink', 0.12));
-    g.addColorStop(1, rgba('gold', 0));
+    g.addColorStop(0, rgba(rushTone, 0.26));
+    g.addColorStop(0.45, rgba(m.rushStyle === 'axe' ? 'pink' : 'white', 0.12));
+    g.addColorStop(1, rgba(rushTone, 0));
     c.fillStyle = g;
     c.beginPath();
     c.arc(p.x, p.y - 76, 130, 0, Math.PI * 2);
     c.fill();
-    // 발밑에 회전하는 황금 마법진
+    // 발밑에 회전하는 마법진
     c.translate(p.x, p.y + 2);
     c.scale(1, 0.34);
     for (let i = 0; i < 3; i++) {
       c.beginPath();
       c.arc(0, 0, 72 + i * 14, t * (2 + i) + i, t * (2 + i) + i + Math.PI * 1.35);
-      c.strokeStyle = rgba(i === 1 ? 'white' : 'gold', 0.45 - i * 0.1);
+      c.strokeStyle = rgba(i === 1 ? 'white' : rushTone, 0.45 - i * 0.1);
       c.lineWidth = 4 - i;
       c.stroke();
     }
@@ -792,7 +928,7 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
       for (let i = 0; i < 8; i++) {
         const a = -t * 3.4 + i * 0.785;
         const r = 62 + (i % 3) * 16;
-        star(c, p.x + Math.cos(a) * r, p.y - 96 + Math.sin(a) * r * 0.72, 4, 5, 2, rgba(i % 2 ? 'gold' : 'white', 0.75), a * 2);
+        star(c, p.x + Math.cos(a) * r, p.y - 96 + Math.sin(a) * r * 0.72, 4, 5, 2, rgba(i % 2 ? rushTone : 'white', 0.75), a * 2);
       }
     }
   }
@@ -845,7 +981,7 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   const axeSw = clamp((0.16 - swingAge) / 0.16, 0, 1);
   const axeBase = -2.0 + m.swings * 1.7;
   const axeAng = mix(axeBase, axeBase + 2.3, 1 - axeSw);
-  if (rushing) drawAxeAt(c, p.x + 26, p.y - 104, axeAng, true, 1.22);
+  if (useAxeRush) drawAxeAt(c, p.x + 26, p.y - 104, axeAng, true, 1.22);
 
   // 피격 순간 황홀 광채 — 스프라이트 뒤에서 번쩍여 얼굴을 가리지 않는다
   if (hurt) {
@@ -863,6 +999,10 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   }
 
   sheetFrame(c, art, sheet, frame, p.x + dx, p.y + dy, DICE_H, { rot, sx, sy, alpha: m.phase === 'lose' ? 0.95 : 1 });
+  if (m.equippedParts.length > 0 && m.equippedParts.length < 4) {
+    // 1~3부위만 장착: 기본 복장 위에 실제 장착한 부위만 금빛으로 덧입힌다
+    drawArmorPlates(c, p.x + dx, p.y + dy, DICE_H, m.equippedParts, t, reduced);
+  }
 
   // 피격 순간 — 하트는 좌우와 머리 위로 흩어져 표정을 가리지 않는다
   if (hurt) {
@@ -905,7 +1045,7 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
   }
 
   // 황금갑옷 광택
-  if (m.armored && !reduced) {
+  if (m.equippedParts.length > 0 && !reduced) {
     const glint = (t * 0.6) % 1;
     c.save();
     c.globalCompositeOperation = 'lighter';
@@ -914,76 +1054,129 @@ function drawDice(c: Ctx, m: DuelModel, art: Art, reduced: boolean) {
     c.restore();
   }
 
-  // ── 황금도끼 러시: 다중 잔상 아크 + 금빛 빛줄기 ──
+  // ── 필살기 러시 연출 — 황금갑옷 착용 시 황금도끼 참격, 맨몸이면 주먹·박치기 잔상 ──
   if (rushing) {
     const e = SPOT.enemy;
     c.save();
     c.globalCompositeOperation = 'lighter';
     c.lineCap = 'round';
-    // 최근 연타 궤적을 따라 화려한 황금 아크 잔상
-    for (const fx of m.swingsFx) {
-      const age = m.time - fx.at;
-      if (age < 0 || age > 0.26) continue;
-      const k = 1 - age / 0.26;
-      const mx = mix(p.x + 36, e.x - 6, 0.62);
-      const my = mix(p.y - 104, e.y - 108, 0.5);
-      c.save();
-      c.translate(mx, my);
-      c.rotate(fx.angle);
-      const r = 82 + (fx.index % 3) * 9;
-      c.beginPath();
-      c.arc(0, 0, r, -1.15 + (1 - k) * 0.5, 0.35 + (1 - k) * 0.5);
-      c.strokeStyle = rgba('gold', 0.62 * k);
-      c.lineWidth = 14 * k + 2;
-      c.stroke();
-      c.beginPath();
-      c.arc(0, 0, r - 9, -1.1 + (1 - k) * 0.5, 0.3 + (1 - k) * 0.5);
-      c.strokeStyle = rgba('white', 0.55 * k);
-      c.lineWidth = 4.5 * k + 1;
-      c.stroke();
-      c.beginPath();
-      c.arc(0, 0, r + 12, -1.2 + (1 - k) * 0.5, 0.3 + (1 - k) * 0.5);
-      c.strokeStyle = rgba('pink', 0.28 * k);
-      c.lineWidth = 3 * k + 0.5;
-      c.stroke();
-      c.restore();
-    }
-    // 현재 휘두르는 순간 — 큼직한 3겹 크레센트 + 빛줄기
-    if (swinging && axeSw > 0) {
-      const sw = axeSw;
-      c.save();
-      c.translate(p.x + 34, p.y - 104);
-      c.rotate(axeAng);
-      for (let i = 0; i < 3; i++) {
+    if (useAxeRush) {
+      // 최근 연타 궤적을 따라 화려한 황금 아크 잔상
+      for (const fx of m.swingsFx) {
+        const age = m.time - fx.at;
+        if (age < 0 || age > 0.26) continue;
+        const k = 1 - age / 0.26;
+        const mx = mix(p.x + 36, e.x - 6, 0.62);
+        const my = mix(p.y - 104, e.y - 108, 0.5);
+        c.save();
+        c.translate(mx, my);
+        c.rotate(fx.angle);
+        const r = 96 + (fx.index % 3) * 10;
         c.beginPath();
-        c.arc(0, 0, 86 - i * 10, -0.95, 0.55);
-        c.strokeStyle = i === 2 ? rgba('white', 0.9 * sw) : i === 1 ? rgba('gold', 0.85 * sw) : rgba('pink', 0.35 * sw);
-        c.lineWidth = i === 2 ? 4.5 : 14 - i * 3;
+        c.arc(0, 0, r, -1.15 + (1 - k) * 0.5, 0.35 + (1 - k) * 0.5);
+        c.strokeStyle = rgba('gold', 0.62 * k);
+        c.lineWidth = 14 * k + 2;
         c.stroke();
+        c.beginPath();
+        c.arc(0, 0, r - 10, -1.1 + (1 - k) * 0.5, 0.3 + (1 - k) * 0.5);
+        c.strokeStyle = rgba('white', 0.55 * k);
+        c.lineWidth = 4.5 * k + 1;
+        c.stroke();
+        c.beginPath();
+        c.arc(0, 0, r + 13, -1.2 + (1 - k) * 0.5, 0.3 + (1 - k) * 0.5);
+        c.strokeStyle = rgba('pink', 0.28 * k);
+        c.lineWidth = 3 * k + 0.5;
+        c.stroke();
+        c.restore();
       }
-      c.restore();
-      // 다이스 → 적을 잇는 금빛 빛줄기
-      const beam = c.createLinearGradient(p.x + 30, p.y - 104, e.x, e.y - 108);
-      beam.addColorStop(0, rgba('gold', 0.55 * sw));
-      beam.addColorStop(0.6, rgba('white', 0.3 * sw));
-      beam.addColorStop(1, rgba('gold', 0));
-      c.fillStyle = beam;
-      c.beginPath();
-      c.moveTo(p.x + 30, p.y - 116);
-      c.lineTo(e.x, e.y - 124);
-      c.lineTo(e.x, e.y - 92);
-      c.lineTo(p.x + 30, p.y - 92);
-      c.closePath();
-      c.fill();
-    }
-    // 화면을 가로지르는 금빛 스피드라인
-    for (let i = 0; i < 7; i++) {
-      const a = t * 5 + i * 0.9;
-      const y = p.y - 190 + ((i * 53 + t * 900) % 190);
-      const x0 = p.x + 20 + (i % 3) * 16;
-      const len = 60 + (i % 4) * 26;
-      line(c, x0, y, x0 + len, y - 8, rgba(i % 2 ? 'gold' : 'white', 0.16), 2.4);
-      void a;
+      // 현재 휘두르는 순간 — 큼직한 3겹 크레센트 + 빛줄기
+      if (swinging && axeSw > 0) {
+        const sw = axeSw;
+        c.save();
+        c.translate(p.x + 34, p.y - 104);
+        c.rotate(axeAng);
+        for (let i = 0; i < 3; i++) {
+          c.beginPath();
+          c.arc(0, 0, 100 - i * 11, -0.95, 0.55);
+          c.strokeStyle = i === 2 ? rgba('white', 0.9 * sw) : i === 1 ? rgba('gold', 0.85 * sw) : rgba('pink', 0.35 * sw);
+          c.lineWidth = i === 2 ? 4.5 : 14 - i * 3;
+          c.stroke();
+        }
+        c.restore();
+        // 다이스 → 적을 잇는 금빛 빛줄기
+        const beam = c.createLinearGradient(p.x + 30, p.y - 104, e.x, e.y - 108);
+        beam.addColorStop(0, rgba('gold', 0.55 * sw));
+        beam.addColorStop(0.6, rgba('white', 0.3 * sw));
+        beam.addColorStop(1, rgba('gold', 0));
+        c.fillStyle = beam;
+        c.beginPath();
+        c.moveTo(p.x + 30, p.y - 116);
+        c.lineTo(e.x, e.y - 124);
+        c.lineTo(e.x, e.y - 92);
+        c.lineTo(p.x + 30, p.y - 92);
+        c.closePath();
+        c.fill();
+      }
+      // 화면을 가로지르는 금빛 스피드라인
+      for (let i = 0; i < 7; i++) {
+        const y = p.y - 190 + ((i * 53 + t * 900) % 190);
+        const x0 = p.x + 20 + (i % 3) * 16;
+        const len = 60 + (i % 4) * 26;
+        line(c, x0, y, x0 + len, y - 8, rgba(i % 2 ? 'gold' : 'white', 0.16), 2.4);
+      }
+    } else {
+      // 맨몸 필살기 — 아이언 피스트: 은백·청록 주먹 잔상 + 주사위 박치기 궤적 (도끼·금빛 참격 없음)
+      for (const fx of m.swingsFx) {
+        const age = m.time - fx.at;
+        if (age < 0 || age > 0.24) continue;
+        const k = 1 - age / 0.24;
+        const fromX = p.x + 44 + (fx.index % 2) * 8;
+        const fromY = p.y - 118 + (fx.index % 3) * 16;
+        const toX = mix(fromX, e.x - 12, 0.82);
+        const toY = mix(fromY, e.y - 112 + (fx.index % 3) * 10, 0.82);
+        line(c, fromX, fromY, toX, toY, rgba('white', 0.36 * k), 10 * k + 2);
+        line(c, fromX, fromY, toX, toY, rgba('teal', 0.5 * k), 4 * k + 1);
+        ring(c, toX, toY, 12 + (1 - k) * 26, rgba('white', 0.6 * k), 3);
+        // 주먹 충격 별
+        star(c, toX + Math.sin(fx.index * 2.1) * 14, toY + Math.cos(fx.index * 1.7) * 12, 4, 14 * k + 3, 5 * k + 1, rgba('white', 0.8 * k), fx.index);
+      }
+      if (swinging) {
+        const sw = axeSw;
+        const fromX = p.x + 46;
+        const fromY = p.y - 110;
+        const toX = mix(fromX, e.x - 16, 0.86);
+        const toY = e.y - 110;
+        const grad = c.createLinearGradient(fromX, fromY, toX, toY);
+        grad.addColorStop(0, rgba('teal', 0.5 * sw));
+        grad.addColorStop(0.7, rgba('white', 0.35 * sw));
+        grad.addColorStop(1, rgba('teal', 0));
+        c.fillStyle = grad;
+        c.beginPath();
+        c.moveTo(fromX, fromY - 18);
+        c.lineTo(toX, toY - 22);
+        c.lineTo(toX, toY + 22);
+        c.lineTo(fromX, fromY + 18);
+        c.closePath();
+        c.fill();
+        // 주먹 너클 링
+        ring(c, fromX, fromY, 26 + Math.sin(t * 34) * 3, rgba('white', 0.8 * sw), 4);
+        ring(c, fromX, fromY, 16, rgba('teal', 0.9 * sw), 2.5);
+      }
+      // 주사위가 빙글 도는 잔상
+      if (!reduced) {
+        for (let i = 0; i < 4; i++) {
+          const a = t * 5.2 + i * 1.57;
+          const rr = 58 + (i % 2) * 12;
+          star(c, p.x + 24 + Math.cos(a) * rr, p.y - 110 + Math.sin(a) * rr * 0.7, 4, 6, 2.4, rgba(i % 2 ? 'white' : 'teal', 0.55), a);
+        }
+      }
+      // 은백·청록 스피드라인
+      for (let i = 0; i < 6; i++) {
+        const y = p.y - 180 + ((i * 57 + t * 840) % 176);
+        const x0 = p.x + 16 + (i % 3) * 14;
+        const len = 50 + (i % 4) * 24;
+        line(c, x0, y, x0 + len, y - 6, rgba(i % 2 ? 'teal' : 'white', 0.14), 2.2);
+      }
     }
     c.restore();
   }
@@ -1085,7 +1278,7 @@ function drawStrike(c: Ctx, m: DuelModel) {
     const p = strikeWindow(a.elapsed, hit.at);
     if (p === null) return;
     const near = clamp(1 - Math.abs(a.elapsed - hit.at) / 0.18, 0, 1);
-    const start = { x: SIZE + 90, y: CHEST.y - 60 };
+    const start = { x: W + 90, y: CHEST.y - 60 };
     const fist = { x: mix(start.x, CHEST.x + 10, p), y: mix(start.y, CHEST.y, p) };
     c.save();
     c.globalCompositeOperation = 'source-over';
@@ -1110,17 +1303,17 @@ function drawStrike(c: Ctx, m: DuelModel) {
 // ───────────────────────────── telegraphs ─────────────────────────────
 
 function drawWarnBanner(c: Ctx, a: ActiveAttack | null, lead: number) {
-  const x = 56;
-  const y = 164;
-  const w = 368;
-  const h = 30;
+  const w = 440;
+  const x = CX - w / 2;
+  const y = 92;
+  const h = 34;
   const just = lead <= RULES.justWindow;
 
   c.save();
   const grow = a && a.elapsed < 0.32 ? 0.94 + (a.elapsed / 0.32) * 0.06 : 1;
-  c.translate(240, y + h / 2);
+  c.translate(CX, y + h / 2);
   c.scale(grow, grow);
-  c.translate(-240, -(y + h / 2));
+  c.translate(-CX, -(y + h / 2));
 
   // 패널
   roundRect(c, x, y, w, h, 9);
@@ -1423,6 +1616,74 @@ function drawBursts(c: Ctx, m: DuelModel) {
         }
         break;
       }
+      case 'fist': {
+        if (age > 0.34) break;
+        const k = age / 0.34;
+        const a = 1 - k;
+        c.translate(b.x, b.y);
+        c.rotate(b.angle);
+        c.globalCompositeOperation = 'lighter';
+        c.lineCap = 'round';
+        // 주먹 충격 — 은백·청록 3겹 충격 아크 (도끼 참격 아님)
+        for (let i = 0; i < 3; i++) {
+          const rr = b.radius * (0.62 + 0.38 * k) * (1 - i * 0.14);
+          c.beginPath();
+          c.arc(0, 0, rr, -0.55, 0.55);
+          c.strokeStyle = i === 1 ? rgba('white', a * 0.95) : i === 0 ? rgba('teal', a * 0.85) : rgba('white', a * 0.35);
+          c.lineWidth = i === 1 ? 8 * a + 1.5 : 4 * a + 1;
+          c.stroke();
+        }
+        star(c, 0, 0, 5, 22 * a + 4, 8 * a + 1.5, rgba('white', a * 0.95), b.seed + k * 2);
+        for (let i = 0; i < 8; i++) {
+          const ang = -0.8 + i * 0.23 + b.seed * 0.1;
+          const rr = 14 + k * (b.radius + 18 + (i % 3) * 10);
+          ellipse(c, Math.cos(ang) * rr, Math.sin(ang) * rr, 3.2 * a + 1, 3.2 * a + 1, rgba(i % 2 ? 'white' : 'teal', a * 0.9));
+        }
+        ring(c, 0, 0, 10 + k * (b.radius * 0.8 + 14), rgba('teal', a * 0.5), 2.5 * a + 1);
+        break;
+      }
+      case 'headbutt': {
+        if (age > 0.95) break;
+        const k = age / 0.95;
+        const a = 1 - k;
+        const R = b.radius;
+        c.translate(b.x, b.y);
+        c.globalCompositeOperation = 'lighter';
+        // 주사위 박치기 피니시 — 은백·청록 충격파와 회전하는 주사위 별 (황금 X 참격 없음)
+        for (let i = 0; i < 3; i++) {
+          const kk = clamp(k * 1.35 - i * 0.12, 0, 1);
+          if (kk <= 0) continue;
+          ring(c, 0, 0, 30 + kk * (R + i * 30), rgba(i === 1 ? 'white' : 'teal', (1 - kk) * 0.95), 9 * (1 - kk) + 2);
+          ring(c, 0, 0, 16 + kk * (R * 0.8 + i * 22), rgba('pink', (1 - kk) * 0.4), 4 * (1 - kk) + 1);
+        }
+        const flashR = 66 + k * 120;
+        const g = c.createRadialGradient(0, 0, 4, 0, 0, flashR);
+        g.addColorStop(0, rgba('white', a * 0.95));
+        g.addColorStop(0.4, rgba('teal', a * 0.6));
+        g.addColorStop(1, rgba('teal', 0));
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(0, 0, flashR, 0, Math.PI * 2);
+        c.fill();
+        star(c, 0, 0, 10, 70 * a + 18, 24 * a + 6, rgba('white', a * 0.95), k * 1.8 + b.seed);
+        star(c, 0, 0, 8, 96 * a + 22, 30 * a + 8, rgba('teal', a * 0.8), -k * 1.2);
+        // 굴러가는 주사위 조각
+        for (let i = 0; i < 16; i++) {
+          const ang = i * 0.392 + b.seed + k * 0.5;
+          const rr = 24 + k * (R + 18 + (i % 4) * 22);
+          const px = Math.cos(ang) * rr;
+          const py = Math.sin(ang) * rr;
+          c.save();
+          c.translate(px, py);
+          c.rotate(ang + k * 3);
+          roundRect(c, -7 * a - 2, -7 * a - 2, 14 * a + 4, 14 * a + 4, 3);
+          c.fillStyle = rgba(i % 2 ? 'white' : 'teal', a * 0.9);
+          c.fill();
+          ellipse(c, 0, 0, 2.2 * a + 0.8, 2.2 * a + 0.8, rgba('gold', a * 0.9));
+          c.restore();
+        }
+        break;
+      }
       case 'gold': {
         if (age > 0.8) break;
         const k = age / 0.8;
@@ -1444,8 +1705,8 @@ function drawBursts(c: Ctx, m: DuelModel) {
         const r = b.radius * (0.6 + 0.8 * k);
         const g = c.createRadialGradient(b.x, b.y, 4, b.x, b.y, r);
         g.addColorStop(0, rgba('white', a * 0.8));
-        g.addColorStop(0.4, rgba('gold', a * 0.55));
-        g.addColorStop(1, rgba('gold', 0));
+        g.addColorStop(0.4, rgba(tone, a * 0.55));
+        g.addColorStop(1, rgba(tone, 0));
         c.fillStyle = g;
         c.beginPath();
         c.arc(b.x, b.y, r, 0, Math.PI * 2);
@@ -1521,45 +1782,47 @@ function drawPopups(c: Ctx, m: DuelModel, reduced: boolean) {
     const alpha = prog > 0.7 ? (1 - prog) / 0.3 : 1;
     c.save();
     c.globalAlpha = clamp(alpha, 0, 1);
-    c.translate(clamp(p.x, 60, 424), Math.max(66, p.y - rise));
+    c.translate(clamp(p.x, 70, W - 70), Math.max(42, p.y - rise));
     c.scale(pop, pop);
     label(c, p.text, 0, 0, rgba(p.tone, 1), p.size, 5);
     c.restore();
   }
 }
 
-/** 러시 중 화면 장식 — 금색 스피드라인 */
+/** 러시 중 화면 장식 — 황금도끼는 금색, 맨몸 아이언 피스트는 은백·청록 스피드라인 */
 function drawRushOverlay(c: Ctx, m: DuelModel) {
   if (!m.rushing) return;
   const t = m.clock;
+  const axe = m.rushStyle === 'axe';
   c.save();
   c.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 16; i++) {
-    const ang = (i / 16) * Math.PI * 2 + t * 0.6;
-    const r0 = 210 + (i % 3) * 22;
-    const r1 = r0 + 90;
+  for (let i = 0; i < 18; i++) {
+    const ang = (i / 18) * Math.PI * 2 + t * 0.6;
+    const r0 = 300 + (i % 3) * 30;
+    const r1 = r0 + 120;
     line(
       c,
-      CHEST.x + 40 + Math.cos(ang) * r0,
-      CHEST.y + Math.sin(ang) * r0,
-      CHEST.x + 40 + Math.cos(ang) * r1,
-      CHEST.y + Math.sin(ang) * r1,
-      rgba(i % 2 ? 'gold' : 'white', 0.12),
+      CHEST.x + Math.cos(ang) * r0,
+      CHEST.y + Math.sin(ang) * r0 * 0.72,
+      CHEST.x + Math.cos(ang) * r1,
+      CHEST.y + Math.sin(ang) * r1 * 0.72,
+      rgba(axe ? (i % 2 ? 'gold' : 'white') : i % 2 ? 'teal' : 'white', 0.12),
       3,
     );
   }
   c.restore();
   // 러시 남은 시간 바
   const left = m.rushLeft / m.rushDuration;
+  const bx = CX - 140;
   c.save();
-  roundRect(c, 120, 448, 240, 12, 6);
+  roundRect(c, bx, H - 24, 280, 12, 6);
   c.fillStyle = 'rgba(8,6,16,0.75)';
   c.fill();
-  roundRect(c, 122, 450, 236 * clamp(left, 0, 1), 8, 4);
-  c.fillStyle = rgba('gold', 0.95);
+  roundRect(c, bx + 2, H - 22, 276 * clamp(left, 0, 1), 8, 4);
+  c.fillStyle = axe ? rgba('gold', 0.95) : rgba('teal', 0.95);
   c.fill();
   c.restore();
-  label(c, '연타! 황금도끼', 240, 442, rgba('gold', 1), 13, 4);
+  label(c, axe ? '연타! 황금도끼' : '연타! 주사위 박치기', CX, H - 30, axe ? rgba('gold', 1) : rgba('teal', 1), 14, 4);
 }
 
 // ───────────────────────────── main draw ─────────────────────────────
@@ -1574,76 +1837,19 @@ export function shakeLevel(
 }
 
 export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: number, reduced: boolean) {
-  const k = Math.max(0.0001, height / SIZE);
-  const ox = (width - SIZE * k) / 2;
+  // 와이드 논리 좌표계(860×440)를 캔버스에 등비로 맞춘다 (캔버스 비율이 같으면 꽉 찬다)
+  const k = Math.max(0.0001, Math.min(width / W, height / H));
+  const ox = (width - W * k) / 2;
+  const oy = (height - H * k) / 2;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalAlpha = 1;
   c.globalCompositeOperation = 'source-over';
-  // 와이드 화면: 무대 가장자리 배경을 좌우로 이어 붙여 텅 빈 여백을 없앤다
-  const bgBase = ensureDeck();
   c.fillStyle = '#0d0812';
   c.fillRect(0, 0, width, height);
-  if (ox > 1) {
-    const sceneW = SIZE * k;
-    if (bgBase) {
-      // 왼쪽·오른쪽 여백을 덱 가장자리 열로 연장한다 (하늘·바다·난간·갑판이 그대로 이어진다)
-      c.drawImage(bgBase, 0, 0, 5, SIZE, 0, 0, ox + 1.5, height);
-      c.drawImage(bgBase, SIZE - 5, 0, 5, SIZE, ox + sceneW - 1.5, 0, ox + 1.5, height);
-    }
-    const fog = c.createLinearGradient(0, 0, width, 0);
-    fog.addColorStop(0, 'rgba(8,5,14,0.55)');
-    fog.addColorStop(0.22, 'rgba(8,5,14,0.08)');
-    fog.addColorStop(0.5, 'rgba(20,12,30,0)');
-    fog.addColorStop(0.78, 'rgba(8,5,14,0.08)');
-    fog.addColorStop(1, 'rgba(8,5,14,0.55)');
-    c.fillStyle = fog;
-    c.fillRect(0, 0, width, height);
-    for (let i = 0; i < 2; i++) {
-      const gx = i === 0 ? ox * 0.5 : width - ox * 0.5;
-      const g = c.createRadialGradient(gx, height * 0.5, 10, gx, height * 0.5, Math.max(ox, height * 0.5));
-      g.addColorStop(0, 'rgba(242,194,97,0.10)');
-      g.addColorStop(1, 'rgba(242,194,97,0)');
-      c.fillStyle = g;
-      c.fillRect(0, 0, width, height);
-    }
-    // VIP룸 사이드 마퀴 — 옅은 금빛 장식
-    const unit = Math.min(ox, height) * 0.17;
-    for (let i = 0; i < 2; i++) {
-      const cx = i === 0 ? ox * 0.5 : width - ox * 0.5;
-      c.save();
-      c.globalAlpha = 0.14;
-      c.strokeStyle = '#f2c261';
-      c.lineWidth = Math.max(2, unit * 0.08);
-      for (let d = 0; d < 3; d++) {
-        const r = unit * (0.72 + d * 0.42);
-        c.beginPath();
-        c.arc(cx, height * 0.46, r, 0, Math.PI * 2);
-        c.stroke();
-      }
-      // 주사위 눈
-      c.fillStyle = '#f2c261';
-      for (let p = 0; p < 5; p++) {
-        const a = (p / 5) * Math.PI * 2 + Math.PI / 2;
-        c.beginPath();
-        c.arc(cx + Math.cos(a) * unit * 1.14, height * 0.46 + Math.sin(a) * unit * 1.14, unit * 0.19, 0, Math.PI * 2);
-        c.fill();
-      }
-      c.beginPath();
-      c.arc(cx, height * 0.46, unit * 0.26, 0, Math.PI * 2);
-      c.fill();
-      c.globalAlpha = 0.35;
-      c.fillStyle = '#e8c98a';
-      c.font = `900 ${Math.max(10, unit * 0.26)}px system-ui, sans-serif`;
-      c.textAlign = 'center';
-      c.fillText('GRAN TESORO', cx, height * 0.46 + unit * 2.4);
-      c.fillText('VIP ROOM', cx, height * 0.46 + unit * 2.9);
-      c.restore();
-    }
-  }
-  c.setTransform(k, 0, 0, k, ox, 0);
+  c.setTransform(k, 0, 0, k, ox, oy);
 
   const bg = ensureDeck();
-  if (bg) c.drawImage(bg, 0, 0, SIZE, SIZE);
+  if (bg) c.drawImage(bg, 0, 0, W, H);
   else paintShip(c);
   drawDynamicBackdrop(c, m.clock, reduced);
 
@@ -1658,11 +1864,11 @@ export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: 
   );
 
   // 무대 조명
-  const spot = c.createRadialGradient(240, 300, 40, 240, 300, 230);
+  const spot = c.createRadialGradient(CX, 296, 60, CX, 296, 430);
   spot.addColorStop(0, 'rgba(255,214,150,0.1)');
   spot.addColorStop(1, 'rgba(255,150,90,0)');
   c.fillStyle = spot;
-  c.fillRect(0, 130, SIZE, 350);
+  c.fillRect(0, 110, W, 330);
 
   if (m.phase === 'fight' || m.phase === 'paused') drawTelegraph(c, m, reduced);
 
@@ -1678,48 +1884,50 @@ export function drawDuel(c: Ctx, m: DuelModel, art: Art, width: number, height: 
   // 화면 플래시
   if (m.flash > 0.002) {
     c.fillStyle = rgba(m.flashTone, Math.min(0.46, m.flash));
-    c.fillRect(0, 0, SIZE, SIZE);
+    c.fillRect(0, 0, W, H);
   }
 
   // 저체력 경고
   if ((m.phase === 'fight' || m.phase === 'paused') && m.hp <= 30) {
     const urgency = 0.5 + 0.5 * Math.sin(m.clock * 6);
-    const vg = c.createRadialGradient(240, 290, 150, 240, 290, 360);
+    const vg = c.createRadialGradient(CX, 290, 250, CX, 290, 560);
     vg.addColorStop(0, 'rgba(255,40,60,0)');
     vg.addColorStop(1, `rgba(255,40,60,${0.16 + 0.12 * urgency})`);
     c.fillStyle = vg;
-    c.fillRect(0, 0, SIZE, SIZE);
+    c.fillRect(0, 0, W, H);
   }
 
-  // 러시 중엔 화면 가장자리 금빛
+  // 러시 중엔 화면 가장자리 색 (황금도끼=금빛 / 아이언 피스트=청록)
   if (m.rushing) {
-    const vg = c.createRadialGradient(240, 290, 170, 240, 290, 350);
-    vg.addColorStop(0, 'rgba(255,200,90,0)');
-    vg.addColorStop(1, `rgba(255,190,80,${0.2 + 0.09 * Math.sin(m.clock * 12)})`);
+    const tone: FxTone = m.rushStyle === 'axe' ? 'gold' : 'teal';
+    const vg = c.createRadialGradient(CX, 290, 280, CX, 290, 540);
+    vg.addColorStop(0, rgba(tone, 0));
+    vg.addColorStop(1, rgba(tone, 0.2 + 0.09 * Math.sin(m.clock * 12)));
     c.fillStyle = vg;
-    c.fillRect(0, 0, SIZE, SIZE);
+    c.fillRect(0, 0, W, H);
   }
 }
 
-// ───────────────────────────── 로비 쇼케이스 ─────────────────────────────
+// ───────────────────────────── 로비·인벤토리 쇼케이스 ─────────────────────────────
 
 export interface LobbyScene {
-  /** 미리 입어 볼 황금갑옷 티어 0~3 */
-  tier: number;
+  /** 지금 장착 중인 황금갑옷 부위 — 0개면 맨몸, 4개면 완전체 */
+  parts: ArmorPartId[];
   clock: number;
   reduced: boolean;
 }
 
 /**
- * 로비 중앙 쇼케이스 — 그란 테소로 VIP룸 배경 위에 다이스를 가운데 놓고
- * 16프레임 아이들 시트로 숨 쉬듯 서 있게 그린다. 해금한 황금갑옷 티어를 미리 입혀 본다.
+ * 로비·인벤토리 중앙 쇼케이스 — 그란 테소로 VIP룸 배경 위에 다이스를 가운데 세운다.
+ * 장착한 황금갑옷 부위가 바뀌면 즉시 외형(금빛 부위 → 완전 황금갑옷)과 아우라가 바뀐다.
  */
 export function drawLobby(c: Ctx, art: Art, scene: LobbyScene, width: number, height: number) {
   const t = scene.clock;
+  const parts = (scene.parts ?? []).filter(id => ARMOR_PARTS.some(p => p.id === id));
   // 배경(VIP룸)은 화면을 꽉 채우도록 cover-fit 하되 바닥 쪽을 남기도록 맞춘다
-  const k = Math.max(0.0001, Math.max(width / SIZE, height / SIZE));
-  const ox = (width - SIZE * k) / 2;
-  const oy = Math.min(0, height - 444 * k);
+  const k = Math.max(0.0001, Math.max(width / W, height / H));
+  const ox = (width - W * k) / 2;
+  const oy = Math.min(0, height - 396 * k);
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalAlpha = 1;
   c.globalCompositeOperation = 'source-over';
@@ -1728,15 +1936,15 @@ export function drawLobby(c: Ctx, art: Art, scene: LobbyScene, width: number, he
 
   const bg = ensureDeck();
   c.setTransform(k, 0, 0, k, ox, oy);
-  if (bg) c.drawImage(bg, 0, 0, SIZE, SIZE);
+  if (bg) c.drawImage(bg, 0, 0, W, H);
   else paintShip(c);
   drawDynamicBackdrop(c, t, scene.reduced);
 
   // 다이스는 캔버스 픽셀 좌표로 화면 가운데 아래에 세운다
   c.setTransform(1, 0, 0, 1, 0, 0);
   const cx = width / 2;
-  const diceH = Math.max(96, Math.min(height * 0.74, width * 0.5, 250));
-  const feetY = height * (width < 520 ? 0.865 : 0.9);
+  const diceH = Math.max(110, Math.min(height * 0.8, width * 0.5, 300));
+  const feetY = height * (width < 520 ? 0.88 : 0.92);
   const headY = feetY - diceH;
 
   // 무대 조명
@@ -1746,18 +1954,18 @@ export function drawLobby(c: Ctx, art: Art, scene: LobbyScene, width: number, he
   c.fillStyle = spot;
   c.fillRect(0, 0, width, height);
 
-  const tier = Math.max(0, Math.min(3, Math.round(scene.tier)));
+  const tier = parts.length;
   drawShadow(c, cx, feetY + diceH * 0.02, diceH * 0.4);
 
-  // 황금갑옷 티어별 아우라 — 단계가 높을수록 밝고 넓게 빛난다
+  // 황금갑옷 부위 수별 아우라 — 늘어날수록 밝고 넓게 빛난다
   if (tier > 0) {
-    const pulse = 0.5 + 0.5 * Math.sin(t * (2.2 + tier * 0.5));
-    const rad = diceH * (0.42 + tier * 0.06) + pulse * 6;
+    const pulse = 0.5 + 0.5 * Math.sin(t * (2.2 + tier * 0.4));
+    const rad = diceH * (0.4 + tier * 0.055) + pulse * 6;
     c.save();
     c.globalCompositeOperation = 'lighter';
     const g = c.createRadialGradient(cx, feetY - diceH * 0.48, diceH * 0.05, cx, feetY - diceH * 0.48, rad);
-    g.addColorStop(0, rgba('gold', 0.12 + tier * 0.06));
-    g.addColorStop(0.6, rgba('gold', 0.05 + tier * 0.03));
+    g.addColorStop(0, rgba('gold', 0.1 + tier * 0.05));
+    g.addColorStop(0.6, rgba('gold', 0.04 + tier * 0.025));
     g.addColorStop(1, rgba('gold', 0));
     c.fillStyle = g;
     c.beginPath();
@@ -1765,9 +1973,9 @@ export function drawLobby(c: Ctx, art: Art, scene: LobbyScene, width: number, he
     c.fill();
     c.restore();
     if (!scene.reduced) {
-      const count = tier * 4;
+      const count = tier * 3;
       for (let i = 0; i < count; i++) {
-        const a = t * (1.1 + tier * 0.25) + (i * Math.PI * 2) / count;
+        const a = t * (1.1 + tier * 0.22) + (i * Math.PI * 2) / count;
         const rr = diceH * (0.3 + (i % 3) * 0.07);
         const sx = cx + Math.cos(a) * rr;
         const sy = feetY - diceH * 0.58 + Math.sin(a) * rr * 0.7 - ((t * 14 + i * 11) % 26);
@@ -1777,7 +1985,7 @@ export function drawLobby(c: Ctx, art: Art, scene: LobbyScene, width: number, he
   }
 
   // 숨 쉬는 아이들 애니메이션 (16프레임 시트 + 미세한 호흡 스케일)
-  const prefix = tier > 0 ? 'dice-armor' : 'dice-base';
+  const prefix = diceSheetFor(parts);
   const frame = idleFrame(t, 8);
   const breathe = scene.reduced ? 0 : Math.sin(t * 1.9) * 0.014;
   const bob = scene.reduced ? 0 : Math.sin(t * 1.9) * 1.8;
@@ -1785,13 +1993,17 @@ export function drawLobby(c: Ctx, art: Art, scene: LobbyScene, width: number, he
     sx: 1 + breathe * 0.4,
     sy: 1 + breathe,
   });
+  // 1~3부위만 장착했으면 실제 장착한 부위만 금빛으로 덧입힌다 (실시간 외형 반영)
+  if (parts.length > 0 && parts.length < 4) {
+    drawArmorPlates(c, cx, feetY + bob, diceH, parts, t, scene.reduced);
+  }
 
   // 황금갑옷 광택 스윕
   if (tier > 0 && !scene.reduced) {
     const glint = (t * 0.45) % 1;
     c.save();
     c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = (0.28 + tier * 0.05) * (1 - glint);
+    c.globalAlpha = (0.26 + tier * 0.05) * (1 - glint);
     ellipse(c, cx - diceH * 0.09 + glint * diceH * 0.35, headY + diceH * 0.15 + glint * diceH * 0.2, 5, 17, rgba('gold', 0.95));
     c.restore();
   }
@@ -1801,12 +2013,12 @@ export function drawLobby(c: Ctx, art: Art, scene: LobbyScene, width: number, he
   c.strokeStyle = rgba('gold', 0.32 + tier * 0.06);
   c.lineWidth = 1.6;
   c.beginPath();
-  c.ellipse(cx, feetY + diceH * 0.01, diceH * 0.47 + tier * 3, diceH * 0.13 + tier, 0, 0, Math.PI * 2);
+  c.ellipse(cx, feetY + diceH * 0.01, diceH * 0.47 + tier * 3, diceH * 0.13 + (tier > 0 ? 1 : 0), 0, 0, Math.PI * 2);
   c.stroke();
   c.strokeStyle = rgba('gold', 0.16);
   c.lineWidth = 1;
   c.beginPath();
-  c.ellipse(cx, feetY + diceH * 0.01, diceH * 0.56 + tier * 4, diceH * 0.16 + tier, 0, 0, Math.PI * 2);
+  c.ellipse(cx, feetY + diceH * 0.01, diceH * 0.56 + tier * 4, diceH * 0.16 + (tier > 0 ? 1 : 0), 0, 0, Math.PI * 2);
   c.stroke();
   c.restore();
 }

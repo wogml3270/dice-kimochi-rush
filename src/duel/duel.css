@@ -1791,3 +1791,872 @@
 
 /* 큐가 없을 때도 자리를 지켜 전투 중 레이아웃이 흔들리지 않게 한다 */
 .du-call.is-empty { visibility: hidden; }
+
+/* ═════════════ 2026-12-18 전면 개편: 와이드 무대 · 상단 양쪽 HUD · 인벤토리 장비창 · 뽑기 · DEV ═════════════ */
+
+/* ── 전투: 와이드(860×440) 무대 + 상단 양쪽 HUD ── */
+.duel--battle .duel__shell {
+  width: min(100%, 960px, calc((100dvh - 322px) * 860 / 440));
+  gap: 6px;
+}
+.duel--battle .du-head {
+  align-items: center;
+  gap: 6px 8px;
+}
+.duel--battle .du-head h1 { font-size: clamp(18px, 3vw, 26px); margin: 0; }
+.duel--battle .du-head__wallet b { font-size: 15px; }
+.duel--battle .du-head__tools button { min-height: 30px; font-size: 11px; padding: 0 8px; }
+
+.du-hud {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+.du-hud__card {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 10px 8px;
+  border-radius: 10px;
+  border: 1px solid #5a3f52;
+  background: linear-gradient(180deg, #2a1c30, #150e1e);
+  box-shadow: 0 4px 14px #0006;
+}
+.du-hud__card--player {
+  border-color: #2f6f79;
+  background: linear-gradient(180deg, #142b33, #101620);
+  box-shadow: inset 0 0 26px #3fd6de14, 0 4px 14px #0006;
+}
+.du-hud__card--enemy {
+  --accent: #f2c261;
+  border-color: color-mix(in srgb, var(--accent) 55%, #4a3340);
+  background: linear-gradient(180deg, #2a1b2b, #160f1c);
+  box-shadow: inset 0 0 26px color-mix(in srgb, var(--accent) 12%, transparent), 0 4px 14px #0006;
+}
+.du-hud__name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.du-hud__badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 950;
+  letter-spacing: 0.05em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #8ff4f8, #3fd6de);
+  color: #082026;
+}
+.du-hud__tag {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 950;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #22161c;
+}
+.du-hud__name b { font-size: 17px; color: #fff3e2; letter-spacing: -0.02em; }
+.du-hud__name em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #c9b2a6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.du-hud__name em.is-armored { color: #ffe08a; }
+.du-hud__hp { margin-left: auto; font-weight: 950; font-size: 18px; color: var(--accent); line-height: 1; white-space: nowrap; }
+.du-hud__hp small { font-size: 10px; opacity: 0.6; }
+
+.du-hud__bars { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 6px; }
+.du-hud__bars .du-bar__cap { font-size: 10px; }
+.du-hud__bars .du-bar__track { height: 14px; }
+.du-hud__bars .du-bar--kimochi.is-max .du-bar__track { box-shadow: 0 0 14px #f2c261cc; }
+.du-hud__card--player .du-bar--kimochi .du-bar__track i { background: linear-gradient(90deg, #d9a23e, #ffe08a); }
+
+.du-hud__next {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+  min-height: 24px;
+  font-size: 11px;
+}
+.du-hud__next-label {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #c7ab97;
+  border: 1px solid #6a4b56;
+  border-radius: 4px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+.du-hud__next b {
+  font-size: 14px;
+  color: #ffd9b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.du-hud__next b.is-now { color: #ffe08a; text-shadow: 0 0 10px #ffd76a99; }
+.du-hud__next-time {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 900;
+  font-size: 11.5px;
+  color: #f2c261;
+  white-space: nowrap;
+}
+.du-hud__pips { display: flex; gap: 3px; }
+.du-hud__pips i { width: 13px; height: 4px; border-radius: 2px; background: #4a3540; }
+.du-hud__pips i.is-done { background: #7a5a34; }
+.du-hud__pips i.is-now { background: var(--du-gold); box-shadow: 0 0 6px var(--du-gold); }
+
+.du-items--hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.du-items--hud .du-item { display: flex; align-items: center; gap: 3px; padding: 2px 4px; border-radius: 4px; }
+.du-items--hud .du-item b { font-size: 8.5px; line-height: 1; }
+.du-items--hud .du-item.is-used { opacity: 0.42; filter: grayscale(0.6); }
+
+/* 와이드 무대 — 860:440 비율 고정 */
+.duel--battle .du-stage {
+  aspect-ratio: 860 / 440;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  border-radius: 10px;
+  border-color: #7a5636;
+  box-shadow: 0 10px 30px #0008, inset 0 0 0 1px #ffffff0a;
+}
+.duel--battle .du-stage.is-armored { border-color: #c9a34a; box-shadow: 0 10px 30px #0008, 0 0 22px #f2c26122; }
+.duel--battle .du-call {
+  max-width: 620px;
+  width: 100%;
+  margin: 0 auto;
+  justify-content: center;
+  min-height: 24px;
+  padding: 3px 8px;
+}
+.duel--battle .du-controls { max-width: 620px; }
+.duel--battle .du-btn { min-height: 56px; }
+
+/* 맨몸 필살기 — 아이언 피스트 버튼(은백·청록) */
+.du-rush-fab--fist {
+  border-color: #e8fbff;
+  background: linear-gradient(180deg, #d8f6fc 0%, #7fe3f0 45%, #2f8fa0 100%);
+  color: #06222a;
+  box-shadow: 0 0 0 3px rgba(127, 227, 240, 0.35), 0 0 28px rgba(160, 240, 250, 0.9), 0 8px 22px rgba(0, 0, 0, 0.55),
+    inset 0 2px 0 rgba(255, 255, 255, 0.8), inset 0 -4px 0 rgba(20, 90, 105, 0.55);
+  animation: du-fist-pulse 0.72s ease-in-out infinite;
+}
+.du-rush-fab--fist::after { border-color: rgba(190, 246, 255, 0.85); }
+.du-rush-fab--fist .du-rush-fab__text small { color: #0c3038; }
+.du-rush-fab--fist .du-rush-fab__text kbd { background: #0e2a32; color: #c8f8ff; }
+@keyframes du-fist-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 3px rgba(127, 227, 240, 0.35), 0 0 22px rgba(160, 240, 250, 0.85), 0 8px 22px rgba(0, 0, 0, 0.55),
+      inset 0 2px 0 rgba(255, 255, 255, 0.8), inset 0 -4px 0 rgba(20, 90, 105, 0.55);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(160, 240, 250, 0.55), 0 0 44px rgba(200, 250, 255, 1), 0 8px 22px rgba(0, 0, 0, 0.55),
+      inset 0 2px 0 rgba(255, 255, 255, 0.95), inset 0 -4px 0 rgba(20, 90, 105, 0.55);
+    filter: brightness(1.08);
+  }
+}
+
+@container (max-width: 700px) {
+  .du-hud { gap: 6px; }
+  .du-hud__card { padding: 6px 8px 7px; gap: 3px; }
+  .du-hud__name { gap: 4px; font-size: 11px; flex-wrap: wrap; }
+  .du-hud__name b { font-size: 14px; }
+  .du-hud__name em { flex-basis: 100%; margin-left: 0; font-size: 9.5px; }
+  .du-hud__hp { font-size: 15px; }
+  .du-hud__bars { grid-template-columns: 1fr; gap: 3px; }
+  .du-hud__bars .du-bar--kimochi { grid-column: auto; }
+  .du-hud__bars .du-bar__cap { font-size: 9px; }
+  .du-hud__bars .du-bar__track { height: 9px; }
+  .du-hud__next b { font-size: 12px; }
+  .du-hud__next-time { font-size: 10px; }
+  .du-hud__next-label { font-size: 8px; }
+  .du-hud__pips i { width: 10px; height: 3px; }
+}
+
+/* 모바일 세로(≤420): HUD 이름을 한 줄로 압축 */
+@media (max-width: 420px) {
+  .duel--battle .duel__shell { width: 100%; gap: 5px; }
+  .duel--battle .du-head { flex-wrap: wrap; row-gap: 3px; }
+  .duel--battle .du-head__brand { flex: 1 1 100%; }
+  .duel--battle .du-head__wallet { margin-left: 0; }
+  .duel--battle .du-head__tools { margin-left: auto; }
+  .du-hud__card { padding: 5px 6px 6px; }
+  .du-hud__name b { font-size: 13px; }
+  .du-hud__name em { display: none; }
+  .du-hud__badge, .du-hud__tag { font-size: 8.5px; padding: 1px 4px; }
+  .du-hud__hp { font-size: 14px; }
+  .du-hud__next { gap: 3px; }
+  .du-hud__next-label { display: none; }
+  .du-hud__next b { font-size: 11.5px; }
+  .du-hud__next-time { font-size: 9.5px; }
+  .du-hud__pips { display: none; }
+  .du-items--hud .du-item b { display: none; }
+}
+
+/* 모바일 가로(844×390 등): 무대 제한 폭 + 오른쪽 조작 기둥으로 한 화면 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .duel--battle .duel__shell {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 140px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'head head'
+      'hud hud'
+      'stage ctl'
+      'call call';
+    gap: 4px;
+  }
+  .duel--battle .du-head { grid-area: head; flex-wrap: nowrap; }
+  .duel--battle .du-head__brand { flex: 1 1 auto; }
+  .duel--battle .du-head h1 { font-size: 16px; }
+  .duel--battle .du-head__wallet { padding: 2px 6px; }
+  .duel--battle .du-head__tools button { min-height: 24px; font-size: 9.5px; padding: 0 6px; }
+  .duel--battle .du-hud { grid-area: hud; gap: 5px; }
+  .duel--battle .du-hud__card { padding: 3px 7px 4px; gap: 2px; }
+  .duel--battle .du-hud__name { flex-wrap: nowrap; }
+  .duel--battle .du-hud__name b { font-size: 13px; }
+  .duel--battle .du-hud__name em { flex-basis: auto; margin-left: auto; font-size: 9px; }
+  .duel--battle .du-hud__bars { grid-template-columns: 1fr 1fr 1.2fr; gap: 4px; }
+  .duel--battle .du-hud__bars .du-bar__cap { font-size: 8.5px; }
+  .duel--battle .du-hud__bars .du-bar__track { height: 8px; }
+  .duel--battle .du-hud__next { min-height: 18px; gap: 4px; }
+  .duel--battle .du-hud__next b { font-size: 11.5px; }
+  .duel--battle .du-hud__next-label { display: none; }
+  .duel--battle .du-hud__next-time { font-size: 9.5px; }
+  .duel--battle .du-hud__pips { display: none; }
+  .duel--battle .du-stage {
+    grid-area: stage;
+    justify-self: center;
+    width: 100%;
+    max-width: calc((100dvh - 118px) * 860 / 440);
+    aspect-ratio: 860 / 440;
+    height: auto;
+    min-height: 0;
+  }
+  .duel--battle .du-controls {
+    grid-area: ctl;
+    grid-template-columns: 1fr;
+    gap: 4px;
+    width: 100%;
+    max-width: none;
+    align-self: stretch;
+  }
+  .duel--battle .du-btn { min-height: 0; padding: 4px; font-size: 14px; }
+  .duel--battle .du-btn small { font-size: 8.5px; }
+  .duel--battle .du-call { grid-area: call; min-height: 20px; padding: 1px 7px; font-size: 10px; max-width: none; justify-content: flex-start; }
+  .du-rush-fab { top: 5px; bottom: auto; transform: translateX(-50%); padding: 3px 9px 3px 4px; gap: 4px; border-radius: 10px; }
+  .du-rush-fab:active { transform: translateX(-50%) scale(0.96); }
+  .du-rush-fab::after { inset: -5px; border-radius: 13px; }
+  .du-rush-fab__icon { width: 24px; height: 24px; }
+  .du-rush-fab__text b { font-size: 12px; }
+  .du-rush-fab__text small { font-size: 8.5px; }
+  .du-rush-fab__text kbd { font-size: 8.5px; padding: 0 3px; }
+}
+
+/* ── 로비: 게임 시작 탭 — 빈 공간 없이 쇼케이스 + 모드/기록/시작을 꽉 채운 2단 ── */
+.lobby-tab--sortie {
+  width: min(1040px, 100%);
+  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(280px, 0.9fr);
+  align-items: stretch;
+}
+.lobby-tab--sortie .lobby__showcase {
+  aspect-ratio: auto;
+  width: 100%;
+  height: 100%;
+  min-height: 330px;
+  max-height: none;
+}
+.lobby-sortie__side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.lobby-sortie__intro h2 {
+  margin: 2px 0 3px;
+  font-size: clamp(19px, 2.4vw, 26px);
+  letter-spacing: -0.04em;
+  color: #ffe7b4;
+}
+.lobby-sortie__intro p:not(.du-kicker) { margin: 0; font-size: 11px; line-height: 1.45; color: #cbb4a6; }
+.lobby-sortie__board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.lobby-sortie__board div {
+  display: grid;
+  gap: 1px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a2b, #171020);
+  min-width: 0;
+}
+.lobby-sortie__board span { font-size: 8.5px; letter-spacing: 0.04em; color: #a58d9b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lobby-sortie__board b { font-size: 14px; color: #ffe7c6; line-height: 1.15; white-space: nowrap; }
+.lobby-tab--sortie .lobby-start { margin-top: auto; }
+
+/* 로비 헤더 도구 버튼 — 도감 · 가이드 · DEV · 설정 각 1개 */
+.lobby__tool--dev { border-color: #3d7a8c; background: linear-gradient(180deg, #173240, #0e2029); color: #c8f8ff; }
+.lobby__tool--codex { border-color: #8a6a2f; background: linear-gradient(180deg, #35290f, #1d1509); color: #ffe8b0; }
+.lobby__tool--gear { min-width: 36px; }
+.lobby__nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* ── 인벤토리: 가운데 다이스 캐릭터 + 좌우 부위 슬롯 + 합산 스탯 ── */
+.lobby-tab--inventory { width: min(980px, 100%); }
+.inv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 1.2fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+.inv__col { display: grid; gap: 8px; align-content: center; }
+.inv__center { display: grid; gap: 7px; align-content: start; }
+.inv__showcase {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  max-height: 50vh;
+  min-height: 250px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #7a5636;
+  background: #0b0911;
+  box-shadow: 0 12px 34px #000a, inset 0 0 0 1px #ffffff0a;
+}
+.inv__showcase-tag {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: grid;
+  gap: 1px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid #8a6a2f;
+  background: #120c17cc;
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+}
+.inv__showcase-tag span { font-size: 7.5px; letter-spacing: 0.14em; color: #d8b48f; font-weight: 800; }
+.inv__showcase-tag b { font-size: 12px; color: #ffe08a; }
+.inv__power { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.inv__power-badge {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid #5a4050;
+  background: #1c1424;
+  color: #d6f6fb;
+  white-space: nowrap;
+}
+.inv__power-badge.is-axe {
+  border-color: #ffd76a;
+  color: #ffe08a;
+  background: linear-gradient(180deg, #3a2c12, #1e160c);
+  box-shadow: 0 0 14px #f2c26133;
+}
+.inv__count { font-size: 9.5px; color: #a9949b; }
+
+.inv-slot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'icon body' 'state state';
+  gap: 6px 8px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a2b, #171020);
+  color: #cbb3a6;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.inv-slot:hover:not(:disabled) { border-color: #b08a3a; }
+.inv-slot__icon {
+  grid-area: icon;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #120c17;
+  border: 1px solid #3a2a36;
+  font-size: 22px;
+}
+.inv-slot__body { grid-area: body; display: grid; gap: 1px; min-width: 0; align-content: center; }
+.inv-slot__body em { font-style: normal; font-size: 8.5px; letter-spacing: 0.1em; color: #b79d90; font-weight: 800; }
+.inv-slot__body b { font-size: 13px; color: #ffe9c6; line-height: 1.15; }
+.inv-slot__body small { font-size: 9.5px; color: #a9949b; line-height: 1.3; }
+.inv-slot__state {
+  grid-area: state;
+  justify-self: end;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 950;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #5a4050;
+  color: #b9a394;
+  background: #120c17;
+}
+.inv-slot.is-equipped {
+  border-color: #ffd76a;
+  background: linear-gradient(180deg, #3a2c12, #1c150c);
+  box-shadow: 0 0 0 1px #ffd76a44, 0 0 18px #f2c26133;
+}
+.inv-slot.is-equipped .inv-slot__icon {
+  background: radial-gradient(circle at 40% 30%, #ffe8a8, #8a621e);
+  border-color: #ffe08a;
+  box-shadow: 0 0 14px #f2c26188;
+}
+.inv-slot.is-equipped .inv-slot__body b { color: #ffe08a; }
+.inv-slot.is-equipped .inv-slot__state { border-color: #ffd76a; color: #241505; background: #ffd76a; }
+.inv-slot.is-locked { opacity: 0.55; border-style: dashed; cursor: default; }
+.inv-slot:disabled { cursor: default; }
+
+.inv__stats {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a2b, #171020);
+}
+.inv__stats-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.inv__stats-title h3 { margin: 0; font-size: 12.5px; color: #ffd98f; }
+.inv__stats-title span { font-size: 9.5px; color: #a9949b; }
+.inv__stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inv__stat-grid li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #3a2a36;
+  background: #120c17;
+  font-size: 10px;
+  color: #9c8189;
+}
+.inv__stat-grid li b { font-size: 13px; color: #6d5468; }
+.inv__stat-grid li.is-on { border-color: #8a6a2f; background: #2a1f10; color: #ffe3a6; }
+.inv__stat-grid li.is-on b { color: #ffd76a; }
+
+@media (max-width: 720px) {
+  .inv { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .inv__col--left { grid-column: 1; grid-row: 2; }
+  .inv__col--right { grid-column: 2; grid-row: 2; }
+  .inv__center { grid-column: 1 / -1; grid-row: 1; }
+  .inv__showcase { aspect-ratio: 5 / 4; max-height: 38vh; min-height: 200px; }
+  .inv-slot { padding: 8px; }
+  .inv-slot__icon { width: 42px; height: 42px; }
+  .inv-slot__icon .du-icon { width: 34px; height: 34px; }
+  .inv-slot__body b { font-size: 11.5px; }
+  .inv-slot__body small { font-size: 8.5px; }
+}
+
+/* ── 도감 모달 (헤더 [ 📖 도감 ]) ── */
+.du-modal__box--codex { width: min(760px, 100%); }
+.lobby-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lobby-part {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a2b, #171020);
+  min-width: 0;
+}
+.lobby-part.is-owned { border-color: #8a6a2f; background: linear-gradient(180deg, #35280f, #1d150c); }
+.lobby-part.is-locked { opacity: 0.6; border-style: dashed; }
+.lobby-part__icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: #120c17;
+  border: 1px solid #3a2a36;
+  flex-shrink: 0;
+  font-size: 20px;
+}
+.lobby-part div { display: grid; gap: 1px; min-width: 0; }
+.lobby-part em { font-style: normal; font-size: 8px; letter-spacing: 0.1em; color: #b79d90; font-weight: 800; }
+.lobby-part b { font-size: 11.5px; color: #ffe9c6; line-height: 1.15; }
+.lobby-part small { font-size: 9px; color: #a9949b; line-height: 1.3; }
+
+/* ── 🎁 테소로 황금갑옷 뽑기 모달 ── */
+.du-card__gacha {
+  font: inherit;
+  min-height: 46px;
+  border-radius: 10px;
+  border: 2px solid #fff3c0;
+  background: linear-gradient(180deg, #ffe58a 0%, #ffc44d 45%, #d98f1f 100%);
+  color: #2a1503;
+  font-size: 15px;
+  font-weight: 950;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 0 0 3px rgba(255, 196, 77, 0.25), 0 0 22px rgba(255, 214, 106, 0.55);
+  animation: du-rush-pulse 1.2s ease-in-out infinite;
+}
+.du-card__gacha:disabled { filter: grayscale(0.5); opacity: 0.55; cursor: default; }
+.du-card__gacha-done {
+  margin: 0;
+  padding: 5px 8px;
+  text-align: center;
+  font-size: 11px !important;
+  color: #9c8189 !important;
+  border-radius: 7px;
+  border: 1px dashed #4b3346;
+}
+.du-gacha {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 42%, #24123aee, #05040af7);
+  backdrop-filter: blur(4px);
+}
+.du-gacha__box {
+  width: min(470px, 100%);
+  display: grid;
+  gap: 9px;
+  justify-items: center;
+  text-align: center;
+  padding: 18px 16px 16px;
+  border-radius: 16px;
+  border: 2px solid #ffd76a;
+  background: radial-gradient(circle at 50% 0%, #4a3316, #1d1412 72%);
+  box-shadow: 0 0 50px #f2c26155, 0 18px 60px #000d;
+  color: #f6e2cc;
+  animation: du-gacha-pop 0.26s ease-out;
+}
+.du-gacha__box h2 { margin: 0; font-size: clamp(20px, 4vw, 26px); color: #ffe7b4; letter-spacing: -0.03em; }
+.du-gacha__lead { margin: 0; font-size: 11.5px; line-height: 1.5; color: #d8c3a8; }
+.du-gacha__parts {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.du-gacha__parts li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 4px 6px;
+  border-radius: 9px;
+  border: 1px dashed #6a4b34;
+  background: #120c179a;
+  color: #b79d90;
+  min-height: 78px;
+}
+.du-gacha__parts li span { font-size: 24px; font-weight: 950; color: #6d5468; line-height: 1; }
+.du-gacha__parts li b { font-size: 10px; color: inherit; }
+.du-gacha__parts li em { font-style: normal; font-size: 8.5px; color: inherit; }
+.du-gacha__parts li.is-owned { border-style: solid; border-color: #8a6a2f; background: #ffd25312; color: #ffe08a; }
+.du-gacha__draw {
+  font: inherit;
+  width: 100%;
+  min-height: 58px;
+  border-radius: 14px;
+  border: 2px solid #fff3c0;
+  background: linear-gradient(180deg, #ffe58a 0%, #ffc44d 45%, #d98f1f 100%);
+  color: #2a1503;
+  font-size: 21px;
+  font-weight: 950;
+  cursor: pointer;
+  box-shadow: 0 0 0 3px rgba(255, 196, 77, 0.3), 0 0 30px rgba(255, 214, 106, 0.8),
+    inset 0 2px 0 rgba(255, 255, 255, 0.75), inset 0 -4px 0 rgba(150, 84, 10, 0.5);
+  animation: du-rush-pulse 0.85s ease-in-out infinite;
+}
+.du-gacha__result { display: grid; gap: 5px; justify-items: center; }
+.du-gacha__icon { display: grid; place-items: center; animation: du-gacha-spin 0.6s ease-out; }
+.du-gacha__result em { font-style: normal; font-size: 11px; font-weight: 900; color: #ffe08a; letter-spacing: 0.06em; }
+.du-gacha__result p { margin: 0; font-size: 11px; line-height: 1.5; color: #d8c3a8; }
+.du-gacha__result .du-primary { margin: 4px 0 0; min-height: 42px; padding: 0 22px; font-size: 13px; }
+.du-gacha__equipped { color: #ffe08a !important; font-weight: 900; }
+@keyframes du-gacha-pop {
+  0% { transform: scale(0.86); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes du-gacha-spin {
+  0% { transform: rotateY(540deg) scale(0.4); opacity: 0; }
+  100% { transform: rotateY(0) scale(1); opacity: 1; }
+}
+
+/* ── 🛠️ 개발자 테스트 페이지 ── */
+.du-dev {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 30%, #131a24f5, #05070bf8);
+  backdrop-filter: blur(4px);
+}
+.du-dev__box {
+  width: min(900px, 100%);
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid #4a7a8a;
+  background: linear-gradient(180deg, #12202a, #0b1118);
+  color: #dff2f6;
+  box-shadow: 0 18px 60px #000e;
+  overflow: hidden;
+}
+.du-dev__head {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px 9px;
+  border-bottom: 1px solid #2a4a56;
+}
+.du-dev__head h2 { margin: 2px 0 0; font-size: clamp(19px, 3vw, 24px); color: #bfeff8; letter-spacing: -0.03em; }
+.du-dev__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 11px 14px;
+  display: grid;
+  gap: 11px;
+  align-content: start;
+}
+.du-dev__status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid #2f5866;
+  background: #0e1a22;
+  font-size: 11px;
+  color: #9fc7d2;
+}
+.du-dev__status b { color: #bff7ff; }
+.du-dev__sec {
+  display: grid;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid #23414c;
+  background: #0e1a21;
+}
+.du-dev__sec h3 { margin: 0; font-size: 12.5px; color: #8fe6f2; letter-spacing: -0.01em; }
+.du-dev__sub { font-size: 10px; color: #7aa5b2; font-weight: 800; letter-spacing: 0.04em; }
+.du-dev__row { display: flex; flex-wrap: wrap; gap: 6px; }
+.du-dev__row--tight { gap: 4px; }
+.du-dev__row--wrap { max-height: 160px; overflow-y: auto; padding-right: 2px; }
+.du-dev__row button {
+  font: inherit;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid #3d7a8c;
+  background: linear-gradient(180deg, #173240, #0e2029);
+  color: #d8f6fc;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.du-dev__row button:hover { border-color: #7fe3f0; }
+.du-dev__row button.is-on { border-color: #8fe6f2; background: linear-gradient(180deg, #1d5566, #123540); box-shadow: 0 0 12px #5fe0e655; }
+.du-dev__row button.is-hot { border-color: #ffd76a; background: linear-gradient(180deg, #4a3612, #2a1e0c); color: #ffe9a8; }
+.du-dev__row button.is-danger { border-color: #ff8090; background: linear-gradient(180deg, #5a1a24, #35101a); color: #ffd4da; }
+.du-dev__parts { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.du-dev__parts li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #23414c;
+  background: #0a151b;
+}
+.du-dev__part-name { display: grid; gap: 1px; font-size: 10px; color: #86acb8; }
+.du-dev__part-name b { font-size: 12px; color: #d8f6fc; }
+.du-dev__part-name em { font-style: normal; font-size: 9px; color: #8fe6f2; }
+.du-dev__note { margin: 0; font-size: 10px; color: #86acb8; line-height: 1.4; }
+.du-dev__foot {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 9px 14px max(11px, env(safe-area-inset-bottom));
+  border-top: 1px solid #2a4a56;
+}
+.du-dev__foot .du-primary { margin: 0; min-height: 38px; padding: 0 16px; font-size: 12px; }
+.du-dev__foot .du-ghost { min-height: 38px; }
+
+/* 상점 황금갑옷 탭 — 4부위 카드의 사이드 버튼 2개 세로 배치 */
+.du-tier.is-equipped { border-color: #ffd76a; box-shadow: 0 0 0 1px #ffd76a66, 0 0 18px #f2c26133; }
+.du-tier__side { align-content: center; }
+.du-tier__side button + button { margin-top: 0; }
+
+/* ── 로비 반응형: 게임 시작 탭 ── */
+@media (max-width: 760px) {
+  .lobby-tab--sortie { grid-template-columns: 1fr; gap: 8px; }
+  .lobby-tab--sortie .lobby__showcase { aspect-ratio: 5 / 4; height: auto; min-height: 200px; max-height: 40vh; }
+  .lobby-sortie__board { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lobby-sortie__intro p:not(.du-kicker) { display: none; }
+  .lobby-sortie__intro h2 { font-size: 18px; }
+}
+@media (max-width: 380px) {
+  .lobby__tool { padding: 0 5px; font-size: 9.5px; min-height: 28px; }
+  .lobby__tool--gear { padding: 0 6px; font-size: 12px; }
+  .lobby-tab--sortie .lobby__showcase { min-height: 170px; max-height: 36vh; }
+  .lobby-sortie__board { gap: 4px; }
+  .lobby-sortie__board div { padding: 5px 6px; }
+  .lobby-sortie__board b { font-size: 12px; }
+  .lobby-sortie__board span { font-size: 7.5px; }
+  .lobby-parts { grid-template-columns: 1fr; }
+  .inv__showcase { min-height: 170px; max-height: 32vh; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .lobby-tab--sortie { grid-template-columns: minmax(0, 1fr) 250px; }
+  .lobby-tab--sortie .lobby__showcase { aspect-ratio: auto; height: 100%; min-height: 130px; max-height: none; }
+  .lobby-sortie__board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .lobby-sortie__board div { padding: 4px 6px; }
+  .lobby-sortie__board b { font-size: 12px; }
+  .lobby-sortie__intro h2 { font-size: 16px; margin: 0; }
+  .lobby-sortie__intro .du-kicker { display: none; }
+  .lobby-tab--sortie .lobby-start { min-height: 44px; }
+  .inv { grid-template-columns: minmax(0, 1fr) minmax(150px, 1.1fr) minmax(0, 1fr); gap: 6px; }
+  .inv__col--left { grid-column: 1; grid-row: auto; }
+  .inv__col--right { grid-column: 3; grid-row: auto; }
+  .inv__center { grid-column: 2; grid-row: auto; }
+  .inv__showcase { aspect-ratio: auto; height: 190px; min-height: 0; max-height: none; }
+  .inv-slot { padding: 6px; }
+  .inv-slot__icon { width: 38px; height: 38px; }
+  .inv-slot__body small { display: none; }
+}
+
+/* 게임 시작 탭 — 데스크톱에서는 본문 높이를 꽉 채워 빈 공간을 없앤다 */
+@media (min-width: 761px) and (min-height: 521px) {
+  .lobby-tab--sortie { height: 100%; min-height: 420px; align-content: stretch; grid-template-rows: minmax(0, 1fr); }
+  .lobby-tab--sortie .lobby__showcase { height: 100%; min-height: 0; }
+  .lobby-sortie__side { justify-content: space-between; }
+  .lobby-sortie__side .lobby-sortie__intro { margin-top: 2px; }
+}
+@media (max-width: 760px) {
+  .lobby-tab--sortie .lobby__showcase { aspect-ratio: 4 / 3; min-height: 220px; max-height: 44vh; }
+}
+@media (max-width: 380px) {
+  .lobby-tab--sortie .lobby__showcase { aspect-ratio: 4 / 3; min-height: 190px; max-height: 38vh; }
+}
+
+/* 모바일 전투: 여유 공간이 있으면 세로 가운데 정렬 (넘치면 그대로 스크롤) */
+.duel--battle { display: flex; flex-direction: column; }
+.duel--battle .duel__shell { margin: auto; }
+
+/* 게임 시작 탭 — 현재 장비·필살기 요약 카드 (우측 기둥 빈 공간 채움) */
+.lobby-sortie__loadout {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 92px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #4b3346;
+  background: linear-gradient(180deg, #241a2b, #171020);
+}
+.lobby-sortie__loadout-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lobby-sortie__loadout-head span { font-size: 8.5px; letter-spacing: 0.1em; color: #a58d9b; font-weight: 800; }
+.lobby-sortie__loadout-head b { font-size: 12px; color: #ffe7c6; }
+.lobby-sortie__skill {
+  font-size: 11px;
+  font-weight: 900;
+  color: #c8f8ff;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #2f6f79;
+  background: #10262b;
+  text-align: center;
+}
+.lobby-sortie__skill.is-axe { color: #ffe08a; border-color: #8a6a2f; background: #2a1f10; }
+.lobby-sortie__parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.lobby-sortie__parts span {
+  font-size: 9.5px;
+  color: #7f6b7a;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px dashed #3a2a36;
+  background: #120c17;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lobby-sortie__parts span.is-on { color: #ffe08a; border-style: solid; border-color: #8a6a2f; background: #2a1f10; }
+@media (max-width: 760px) {
+  .lobby-sortie__loadout { min-height: 0; flex: 0 0 auto; }
+}
+@media (max-width: 380px) {
+  .lobby-sortie__loadout-head span { display: none; }
+  .lobby-sortie__parts { grid-template-columns: 1fr 1fr; }
+  .lobby-sortie__parts span { font-size: 8.5px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .lobby-sortie__loadout { display: none; }
+}

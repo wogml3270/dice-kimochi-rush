@@ -14,15 +14,16 @@
  *  - 스테이지 클리어 → 그란 테소로 상점: 골드로 테소로님의 황금갑옷과
  *    변태 패시브를 산다. 황금갑옷은 상점에서 사 입어야 생긴다.
  *
- * 모든 판정은 480×480 논리 좌표계에서 계산한다.
+ * 모든 판정은 860×440 와이드 논리 좌표계(WORLD)에서 계산한다.
  */
 
-export const SIZE = 480;
+/** 와이드 무대 논리 좌표계 — 그란 테소로 VIP룸을 시원하게 그린다 (860×440) */
+export const WORLD = { w: 860, h: 440 } as const;
 
 /** 무대 위 두 사람의 발 위치. 화면 비율과 관계없이 항상 같다. */
 export const SPOT = {
-  dice: { x: 140, y: 400 },
-  enemy: { x: 342, y: 398 },
+  dice: { x: 250, y: 400 },
+  enemy: { x: 612, y: 398 },
 } as const;
 
 export type Phase = 'intro' | 'fight' | 'shop' | 'win' | 'lose' | 'paused';
@@ -57,6 +58,9 @@ export type Sound =
   | 'axeSwing'
   | 'axeHit'
   | 'axeFinisher'
+  | 'fistRushStart'
+  | 'fistHit'
+  | 'fistFinisher'
   | 'stagger'
   | 'bossDown'
   | 'stageClear'
@@ -130,8 +134,6 @@ export const RULES = {
   defeatGold: 24,
   /** 맨몸 피격 골드 */
   nakedGold: 3,
-  /** 1단계 황금갑옷(건틀릿&각반) 맨몸 피격 추가 골드 */
-  armorGoldBonus: 2,
   /** 저스트 패기 골드 */
   parryGold: 2,
   /** 도발 강공격 피격 골드 */
@@ -160,8 +162,10 @@ export const RULES = {
   /** 그란 테소로 샴페인: 스테이지 클리어 회복 / 최대 HP 증가 */
   champagneHeal: 40,
   champagneMaxHp: 15,
-  /** 3단계 황금갑옷 러시 피해 배율 */
-  armor3RushBonus: 1.35,
+  /** 맨몸 필살기(아이언 피스트) 이름 — 황금갑옷 0부위일 때 황금도끼 대신 나온다 */
+  fistRushName: '아이언 피스트 러시',
+  /** 황금갑옷 부위별 강화 최대 레벨 */
+  armorPartMaxLevel: 3,
 } as const;
 
 // ───────────────────────────── 로비 영구 진행 · 설정 ─────────────────────────────
@@ -180,8 +184,10 @@ export interface DuelPerks {
   startGold: number;
   /** 황금도끼 연마: 러시 기본 피해 +10%/레벨 */
   rushBaseMult: number;
-  /** 도박사의 촉: 획득 테소로 칩 보너스 +15%/레벨 */
-  chipBonusMult: number;
+  /** 도박사의 촉: 획득 골드 보너스 +15%/레벨 */
+  goldBonusMult: number;
+  /** 영구 장착 중인 황금갑옷 부위 — 로비 인벤토리/상점에서 장착·해제를 바꾼다 */
+  armorParts: ArmorPartId[];
 }
 
 export const DEFAULT_PERKS: DuelPerks = {
@@ -190,7 +196,8 @@ export const DEFAULT_PERKS: DuelPerks = {
   hakiRegenMult: 1,
   startGold: 0,
   rushBaseMult: 1,
-  chipBonusMult: 1,
+  goldBonusMult: 1,
+  armorParts: [],
 };
 
 /** 설정 탭에서 바꾸는 값들 — DuelSound·렌더와 연동된다. */
@@ -212,8 +219,8 @@ export const DEFAULT_SETTINGS: DuelSettings = {
   damageNumbers: true,
 };
 
-/** 영구 재화 '테소로 칩' 획득량 */
-export const CHIPS = {
+/** 영구 재화 '골드(GOLD)' 획득량 — 런 중 상점 골드와 같은 단위다 */
+export const GOLD_REWARDS = {
   /** 적 격파 */
   defeat: 4,
   /** 스테이지 클리어 */
@@ -228,11 +235,10 @@ export const CHIPS = {
 
 /** DuelModel 에서 로비 메타(localStorage)로 보내는 이벤트 */
 export type MetaEvent =
-  | { type: 'chips'; amount: number; reason: 'defeat' | 'clear' | 'runEnd' }
+  | { type: 'gold'; amount: number; reason: 'defeat' | 'clear' | 'runEnd' }
   | { type: 'meet'; enemy: string; stage: number }
   | { type: 'defeat'; enemy: string; stage: number; runDefeats: number }
   | { type: 'item'; id: string }
-  | { type: 'armor'; tier: number }
   | { type: 'runEnd'; result: 'win' | 'lose'; stage: number; runDefeats: number };
 
 type HitProfile = {
@@ -268,8 +274,6 @@ export interface ItemDef {
   requires?: string;
   /** 한 번만 살 수 있다 */
   unique?: boolean;
-  /** 황금갑옷 티어 */
-  armor?: 1 | 2 | 3;
 }
 
 /**
@@ -277,49 +281,6 @@ export interface ItemDef {
  * `tesoro-armor`가 이 게임의 핵심: 테소로가 하사하는 황금갑옷.
  */
 export const ITEMS: ItemDef[] = [
-  // ── [👑 테소로 황금갑옷] 전용 탭: 상점마다 단계별 고정 구매/강화 ──
-  {
-    id: 'tesoro-armor',
-    name: '테소로 황금 건틀릿 & 각반',
-    short: '황금갑옷 1단계',
-    desc: '황금 건틀릿과 각반. 받는 피해 −20%, 맨몸으로 처맞을 때마다 골드 +2G. 착용하는 순간 다이스의 몸이 금빛 각갑으로 변한다.',
-    badge: '피해 −20% · 맨몸 골드 +2G',
-    icon: 'armor1',
-    price: 24,
-    tone: 'gold',
-    shop: 'armor',
-    unique: true,
-    armor: 1,
-  },
-  {
-    id: 'tesoro-armor-2',
-    name: '테소로의 황금 흉갑',
-    short: '황금갑옷 2단계',
-    desc: '각진 황금 흉갑. 받는 피해 −35%, 기모찌 획득 +20%. 테소로 님의 투자가 깊어진다.',
-    badge: '피해 −35% · 기모찌 +20%',
-    icon: 'armor2',
-    price: 30,
-    tone: 'gold',
-    shop: 'armor',
-    requires: 'tesoro-armor',
-    unique: true,
-    armor: 2,
-  },
-  {
-    id: 'tesoro-armor-3',
-    name: '완전한 황금갑옷',
-    short: '황금갑옷 3단계',
-    desc: '황소뿔 견갑까지 갖춘 완전한 황금갑옷. 받는 피해 −50%, 황금도끼 러시 피해 +35%.',
-    badge: '피해 −50% · 러시 +35%',
-    icon: 'armor3',
-    price: 36,
-    tone: 'gold',
-    shop: 'armor',
-    requires: 'tesoro-armor-2',
-    unique: true,
-    armor: 3,
-  },
-
   // ── [🎰 VIP 상점] 기존 변태 패시브 ──
   {
     id: 'glass-blessing',
@@ -493,8 +454,176 @@ export const ITEMS: ItemDef[] = [
   },
 ];
 
-export const ARMOR_ITEMS: ItemDef[] = ITEMS.filter(i => i.shop === 'armor');
 export const VIP_ITEMS: ItemDef[] = ITEMS.filter(i => i.shop === 'vip');
+
+// ───────────────────────────── 테소로 황금갑옷 4부위 ─────────────────────────────
+
+export type ArmorPartId = 'pauldron' | 'cuirass' | 'gauntlet' | 'greaves';
+
+export interface ArmorPartEffects {
+  /** 받는 피해 배율 (0.9 = −10%) */
+  damageTakenMult?: number;
+  /** 도발 쿨타임 배율 (0.9 = −10%) */
+  tauntCooldownMult?: number;
+  /** 최대 체력 +N */
+  maxHpBonus?: number;
+  /** 기모찌 획득 배율 (1.15 = +15%) */
+  kimochiGainMult?: number;
+  /** 황금도끼 러시 피해 배율 (1.2 = +20%) */
+  rushDamageMult?: number;
+  /** 패기 소모 배율 (0.85 = −15%) */
+  hakiCostMult?: number;
+  /** 맨몸 피격 추가 골드 */
+  nakedGoldBonus?: number;
+}
+
+export interface ArmorPartDef {
+  id: ArmorPartId;
+  name: string;
+  slot: string;
+  icon: string;
+  desc: string;
+  badge: string;
+  effects: ArmorPartEffects;
+  /** 상점 골드 강화 비용 — 레벨 1→2, 2→3 */
+  upgradeCosts: readonly [number, number];
+  tone: ItemTone;
+}
+
+/**
+ * 테소로 황금갑옷 4부위. 4스테이지(루피)까지 클리어하면 열리는
+ * 🎁 테소로 황금갑옷 뽑기에서 한 부위씩 해금된다.
+ */
+export const ARMOR_PARTS: ArmorPartDef[] = [
+  {
+    id: 'pauldron',
+    name: '황금 견갑',
+    slot: '어깨',
+    icon: 'pauldron',
+    desc: '황소뿔이 달린 황금 어깨 갑옷. 받는 피해가 줄고 도발이 더 빨리 돌아온다.',
+    badge: '받는 피해 −10% · 도발 쿨타임 −10%',
+    effects: { damageTakenMult: 0.9, tauntCooldownMult: 0.9 },
+    upgradeCosts: [18, 30],
+    tone: 'gold',
+  },
+  {
+    id: 'cuirass',
+    name: '황금 흉갑',
+    slot: '몸통',
+    icon: 'cuirass',
+    desc: '각진 황금 가슴 갑옷. 단단해져서 덜 아프고 최대 체력이 늘어난다.',
+    badge: '받는 피해 −15% · 최대 체력 +25',
+    effects: { damageTakenMult: 0.85, maxHpBonus: 25 },
+    upgradeCosts: [18, 30],
+    tone: 'gold',
+  },
+  {
+    id: 'gauntlet',
+    name: '황금 건틀릿',
+    slot: '팔',
+    icon: 'gauntlet',
+    desc: '주사위 너클을 감싸는 황금 장갑. 기모찌가 더 빨리 차오르고 러시가 강해진다.',
+    badge: '기모찌 획득 +15% · 황금도끼 러시 피해 +20%',
+    effects: { kimochiGainMult: 1.15, rushDamageMult: 1.2 },
+    upgradeCosts: [18, 30],
+    tone: 'gold',
+  },
+  {
+    id: 'greaves',
+    name: '황금 각반',
+    slot: '다리',
+    icon: 'greaves',
+    desc: '무릎까지 올라오는 황금 정강이 갑옷. 패기 소모가 줄고 맨몸으로 맞을 때 골드가 더 붙는다.',
+    badge: '패기 소모 −15% · 맨몸 피격 골드 +2G',
+    effects: { hakiCostMult: 0.85, nakedGoldBonus: 2 },
+    upgradeCosts: [18, 30],
+    tone: 'gold',
+  },
+];
+
+export const ARMOR_PART_IDS: ArmorPartId[] = ARMOR_PARTS.map(p => p.id);
+export const ARMOR_PART_MAP: Record<ArmorPartId, ArmorPartDef> = Object.fromEntries(
+  ARMOR_PARTS.map(p => [p.id, p]),
+) as Record<ArmorPartId, ArmorPartDef>;
+
+export function isArmorPartId(value: unknown): value is ArmorPartId {
+  return typeof value === 'string' && (ARMOR_PART_IDS as string[]).includes(value);
+}
+
+/** 부위 강화 레벨(1~3)의 효과 배수 — Lv1 ×1, Lv2 ×1.5, Lv3 ×2 */
+export function partEffectScale(level: number): number {
+  const lv = Math.max(1, Math.min(RULES.armorPartMaxLevel, Math.round(Number.isFinite(level) ? level : 1)));
+  return 1 + (lv - 1) * 0.5;
+}
+
+export interface ArmorStats {
+  /** 실제 적용 배율·수치 — 장착 부위가 없으면 모두 기본값 */
+  damageTakenMult: number;
+  tauntCooldownMult: number;
+  maxHpBonus: number;
+  kimochiGainMult: number;
+  rushDamageMult: number;
+  hakiCostMult: number;
+  nakedGoldBonus: number;
+  /** 1부위 이상 장착 — 황금도끼 러시 해금 */
+  goldenAxe: boolean;
+}
+
+/**
+ * 장착한 황금갑옷 부위들의 합산 스탯.
+ * 강화 레벨(partLevels)은 런 안에서 상점 골드로 올린다 (기본 1).
+ */
+export function computeArmorStats(
+  parts: readonly ArmorPartId[],
+  levels: Partial<Record<ArmorPartId, number>> = {},
+): ArmorStats {
+  const stats: ArmorStats = {
+    damageTakenMult: 1,
+    tauntCooldownMult: 1,
+    maxHpBonus: 0,
+    kimochiGainMult: 1,
+    rushDamageMult: 1,
+    hakiCostMult: 1,
+    nakedGoldBonus: 0,
+    goldenAxe: false,
+  };
+  const seen = new Set<ArmorPartId>();
+  for (const id of parts) {
+    if (seen.has(id) || !ARMOR_PART_MAP[id]) continue;
+    seen.add(id);
+    const def = ARMOR_PART_MAP[id];
+    const scale = partEffectScale(levels[id] ?? 1);
+    const e = def.effects;
+    if (e.damageTakenMult !== undefined) {
+      stats.damageTakenMult *= 1 - (1 - e.damageTakenMult) * scale;
+    }
+    if (e.tauntCooldownMult !== undefined) {
+      stats.tauntCooldownMult *= 1 - (1 - e.tauntCooldownMult) * scale;
+    }
+    if (e.maxHpBonus !== undefined) {
+      stats.maxHpBonus += Math.round(e.maxHpBonus * scale);
+    }
+    if (e.kimochiGainMult !== undefined) {
+      stats.kimochiGainMult *= 1 + (e.kimochiGainMult - 1) * scale;
+    }
+    if (e.rushDamageMult !== undefined) {
+      stats.rushDamageMult *= 1 + (e.rushDamageMult - 1) * scale;
+    }
+    if (e.hakiCostMult !== undefined) {
+      stats.hakiCostMult *= 1 - (1 - e.hakiCostMult) * scale;
+    }
+    if (e.nakedGoldBonus !== undefined) {
+      stats.nakedGoldBonus += Math.round(e.nakedGoldBonus * scale);
+    }
+  }
+  stats.goldenAxe = seen.size > 0;
+  return stats;
+}
+
+/** 화면 표시용: 받는 피해 −N% 같은 정수 퍼센트 */
+export function reductionPct(mult: number): number {
+  return Math.round((1 - mult) * 100);
+}
 
 export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 
@@ -764,7 +893,9 @@ export type BurstKind =
   | 'ko'
   | 'heart'
   | 'coin'
-  | 'finisher';
+  | 'finisher'
+  | 'fist'
+  | 'headbutt';
 
 export interface Burst {
   kind: BurstKind;
@@ -823,10 +954,18 @@ export class DuelModel {
   cycle = 0;
   /** 이번 런에서 격파한 해적 수 */
   runDefeats = 0;
-  /** 이번 런에서 획득한 테소로 칩 */
-  chipsEarned = 0;
-  /** 영구 강화 보너스 — 로비에서 setPerks 로 넣는다 */
+  /** 이번 런에서 획득한 골드(영구 적립분) */
+  goldEarned = 0;
+  /** 영구 강화·장착 황금갑옷 보너스 — 로비에서 setPerks 로 넣는다 */
   perks: DuelPerks = { ...DEFAULT_PERKS };
+  /** 장착 중인 황금갑옷 부위 (perks.armorParts 를 그대로 미러링) */
+  equippedParts: ArmorPartId[] = [];
+  /** 상점 골드 강화로 올린 부위별 레벨 (1~3, 런마다 초기화) */
+  partLevels: Partial<Record<ArmorPartId, number>> = {};
+  /** DEV 무적 토글 — 피해를 0으로 만든다 */
+  invincible = false;
+  /** 이번 러시의 스타일 — 황금갑옷 1부위 이상이면 'axe', 맨몸이면 'fist' */
+  rushStyle: 'axe' | 'fist' = 'axe';
   /** 설정값 — 렌더·사운드가 읽는다 */
   settings: DuelSettings = { ...DEFAULT_SETTINGS };
   /** 로비 메타 반영 콜백 (Duel.tsx 가 localStorage 에 저장) */
@@ -936,7 +1075,45 @@ export class DuelModel {
   }
 
   setPerks(perks: Partial<DuelPerks>) {
+    const prevArmorHp = this.armorMaxHpBonus;
     this.perks = { ...this.perks, ...perks };
+    if (perks.armorParts !== undefined) {
+      this.equippedParts = [...new Set(perks.armorParts)].filter(isArmorPartId);
+    }
+    if (this.phase !== 'intro') {
+      // 상점에서 흉갑을 새로 장착/해제하면 최대 체력도 그 차이만큼 따라 움직인다
+      const delta = this.armorMaxHpBonus - prevArmorHp;
+      if (delta !== 0) {
+        this.maxHp = Math.max(1, this.maxHp + delta);
+        this.hp = clamp(this.hp + Math.max(0, delta), 1, this.maxHp);
+      }
+    }
+  }
+
+  /** 장착한 황금갑옷 부위의 합산 스탯 (강화 레벨 반영) */
+  get armorStats(): ArmorStats {
+    return computeArmorStats(this.equippedParts, this.partLevels);
+  }
+
+  get armorMaxHpBonus(): number {
+    return computeArmorStats(this.equippedParts, this.partLevels).maxHpBonus;
+  }
+
+  get armorCount(): number {
+    return this.equippedParts.length;
+  }
+
+  /** 1부위 이상 착용 → 황금도끼 러시 해금. 0부위(맨몸)면 아이언 피스트 러시 */
+  get hasGoldenAxe(): boolean {
+    return this.equippedParts.length > 0;
+  }
+
+  hasPart(id: ArmorPartId): boolean {
+    return this.equippedParts.includes(id);
+  }
+
+  setInvincible(on: boolean) {
+    this.invincible = on;
   }
 
   setSettings(settings: Partial<DuelSettings>) {
@@ -947,12 +1124,12 @@ export class DuelModel {
     if (this.onMetaEvent) this.onMetaEvent(ev);
   }
 
-  /** 테소로 칩 획득 — '도박사의 촉' 보너스를 곱해 메타로 보낸다 */
-  private awardChips(base: number, reason: 'defeat' | 'clear' | 'runEnd'): number {
-    const amount = Math.max(0, Math.round(base * this.perks.chipBonusMult));
+  /** 골드 획득 — '도박사의 촉' 보너스를 곱해 메타로 보낸다 */
+  private awardGold(base: number, reason: 'defeat' | 'clear' | 'runEnd'): number {
+    const amount = Math.max(0, Math.round(base * this.perks.goldBonusMult));
     if (amount <= 0) return 0;
-    this.chipsEarned += amount;
-    this.emitMeta({ type: 'chips', amount, reason });
+    this.goldEarned += amount;
+    this.emitMeta({ type: 'gold', amount, reason });
     return amount;
   }
 
@@ -998,15 +1175,8 @@ export class DuelModel {
     return Math.max(0, this.inputLockUntil - this.clock);
   }
 
-  get armorTier() {
-    if (this.has('tesoro-armor-3')) return 3;
-    if (this.has('tesoro-armor-2')) return 2;
-    if (this.has('tesoro-armor')) return 1;
-    return 0;
-  }
-
   get armored() {
-    return this.armorTier > 0;
+    return this.equippedParts.length > 0;
   }
 
   has(id: string) {
@@ -1028,14 +1198,32 @@ export class DuelModel {
     return picked.slice(0, count).map(it => ({ id: it.id, price: it.price, sold: false }));
   }
 
-  /** [👑 테소로 황금갑옷] 탭에 진열되는 다음 단계 갑옷 (완성 시 null) */
-  armorOffer(): ShopOffer | null {
-    const tier = this.armorTier;
-    if (tier >= 3) return null;
-    const next = ARMOR_ITEMS.find(it => it.armor === tier + 1);
-    if (!next) return null;
-    if (next.requires && !this.has(next.requires)) return null;
-    return { id: next.id, price: next.price, sold: this.has(next.id) };
+  /** [👑 테소로 황금갑옷] 상점에서 부위 한 곳을 골드로 강화한다 (런 한정, 최대 Lv3) */
+  upgradePart(id: ArmorPartId): boolean {
+    if (this.phase !== 'shop' || this.inputLocked) return false;
+    if (!this.hasPart(id)) return false;
+    const level = this.partLevels[id] ?? 1;
+    if (level >= RULES.armorPartMaxLevel) return false;
+    const cost = ARMOR_PART_MAP[id].upgradeCosts[level - 1];
+    if (this.gold < cost) {
+      this.sound('ui');
+      return false;
+    }
+    const prevHp = this.armorMaxHpBonus;
+    this.gold -= cost;
+    this.partLevels = { ...this.partLevels, [id]: level + 1 };
+    const delta = this.armorMaxHpBonus - prevHp;
+    if (delta !== 0) {
+      this.maxHp += delta;
+      this.hp = Math.min(this.maxHp, this.hp + Math.max(0, delta));
+    }
+    this.sound('armor');
+    this.sound('coin');
+    this.flash = Math.max(this.flash, 0.3);
+    this.flashTone = 'gold';
+    this.addBurst('gold', SPOT.dice.x, SPOT.dice.y - 96, 'gold', 0, 90);
+    this.note(ARMOR_PART_MAP[id].name + ' 강화 Lv.' + (level + 1) + ' (−' + cost + ' G)', 'gold');
+    return true;
   }
 
   isGuarding(): boolean {
@@ -1063,9 +1251,12 @@ export class DuelModel {
     this.mode = 'normal';
     this.cycle = 0;
     this.runDefeats = 0;
-    this.chipsEarned = 0;
-    // 영구 강화: 맷집 단련 — 시작 최대 체력 +15/레벨
-    this.maxHp = RULES.playerHp + this.perks.bonusHp;
+    this.goldEarned = 0;
+    this.partLevels = {};
+    this.invincible = false;
+    this.rushStyle = 'axe';
+    // 영구 강화: 맷집 단련 + 황금 흉갑 최대 체력
+    this.maxHp = RULES.playerHp + this.perks.bonusHp + this.armorMaxHpBonus;
     this.hp = this.maxHp;
     this.kimochi = 0;
     this.haki = 100;
@@ -1151,6 +1342,34 @@ export class DuelModel {
   startAt(index: number) {
     this.resetRun(clamp(index, 0, STAGES.length - 1));
     this.beginStage(0);
+  }
+
+  /** DEV: 지정 스테이지부터 시작하고 바로 상점을 연다 */
+  devOpenShop(index = 0) {
+    this.startAt(index);
+    this.openShop();
+    this.inputLockUntil = -1;
+  }
+
+  /** DEV: 4스테이지 승리 화면으로 즉시 이동 (정상 격파 경로를 그대로 탄다) */
+  devJumpWin() {
+    this.startAt(STAGES.length - 1);
+    this.enemyHp = 1;
+    this.kimochi = RULES.maxKimochi;
+    this.startRush();
+    this.mash();
+  }
+
+  /** DEV: 패배 화면으로 즉시 이동 */
+  devJumpLose() {
+    this.startAt(0);
+    this.hp = 1;
+    this.die();
+  }
+
+  /** DEV: 보유 골드(런 골드) 설정 */
+  devSetGold(amount: number) {
+    this.gold = Math.max(0, Math.round(amount));
   }
 
   /** 상점을 닫고 다음 스테이지로 (입력 락 중에는 무시) */
@@ -1279,9 +1498,10 @@ export class DuelModel {
     else this.releaseGuard();
   }
 
-  /** 타나카 씨(통과통과 열매): 패기 소모 −30% */
+  /** 패기 소모 — 타나카 씨(−30%) × 황금 각반(−15%) */
   hakiCost(base: number) {
-    return base * (this.has('tanaka') ? RULES.tanakaCostScale : 1);
+    const tanaka = this.has('tanaka') ? RULES.tanakaCostScale : 1;
+    return base * tanaka * this.armorStats.hakiCostMult;
   }
 
   /** 도발 — 적을 빡치게 해 즉시 강공격을 끌어낸다. */
@@ -1290,7 +1510,7 @@ export class DuelModel {
       if (this.phase === 'fight') this.addPopup(SPOT.dice.x - 92, SPOT.dice.y - 124, '도발 쿨다운', 'white', 11, 0.5);
       return false;
     }
-    this.tauntCooldownUntil = this.time + RULES.tauntCooldown;
+    this.tauntCooldownUntil = this.time + RULES.tauntCooldown * this.armorStats.tauntCooldownMult;
     this.tauntAt = this.time;
     this.stats.taunts++;
     this.guardHeld = false;
@@ -1332,16 +1552,22 @@ export class DuelModel {
     return true;
   }
 
-  /** 황금도끼 러시 피해 배율 — 3단계 갑옷(+35%) × 길드 테소로(10G당 +5%) */
+  /** 러시 피해 배율 — 황금 건틀릿(+20%) × 길드 테소로(10G당 +5%) */
   rushDamageMult() {
-    const armor = this.armorTier >= 3 ? RULES.armor3RushBonus : 1;
+    const armor = this.armorStats.rushDamageMult;
     const guild = this.has('guild-tesoro') ? 1 + Math.floor(this.gold / 10) * 0.05 : 1;
     return armor * guild;
   }
 
-  /** 황금도끼 러시 발동 — 기모찌 100%에서만 */
+  /**
+   * 필살기 러시 발동 — 기모찌 100%에서만.
+   * 황금갑옷을 1부위 이상 착용했으면 '황금도끼 러시!', 맨몸(0부위)이면 '아이언 피스트 러시!'
+   * (주사위 박치기 피니시)로 갈린다. 맨몸일 때는 도끼·도끼 참격·黄金の斧 보이스가 나오지 않는다.
+   */
   startRush(): boolean {
     if (!this.canRush) return false;
+    const useAxe = this.hasGoldenAxe;
+    this.rushStyle = useAxe ? 'axe' : 'fist';
     this.rushing = true;
     this.rushAt = this.time;
     this.rushEndsAt = this.time + this.rushDuration;
@@ -1354,15 +1580,24 @@ export class DuelModel {
     this.kimochi = 0;
     this.rushGuardUntil = this.time + (this.has('maso-lung') ? RULES.rushGuardTime : 0);
     this.flash = 0.55;
-    this.flashTone = 'gold';
+    this.flashTone = useAxe ? 'gold' : 'teal';
     this.shake = 13;
     this.kimochiReadyAt = -10;
-    this.addPopup(SPOT.dice.x + 4, SPOT.dice.y - 236, '황금도끼 러시!!', 'gold', 26, 1.2);
-    this.addBurst('gold', SPOT.dice.x, SPOT.dice.y - 96, 'gold', 0, 90);
-    this.addBurst('shock', SPOT.dice.x + 20, SPOT.dice.y - 104, 'gold', 0, 90);
-    this.addBurst('heart', SPOT.dice.x + 72, SPOT.dice.y - 110, 'pink', 0, 60);
-    if (this.armored) this.addPopup(SPOT.dice.x, SPOT.dice.y - 258, '테소로 님의 갑옷이 빛난다!', 'gold', 12, 1.1);
-    this.sound('rushStart');
+    if (useAxe) {
+      this.addPopup(SPOT.dice.x + 4, SPOT.dice.y - 236, '황금도끼 러시!!', 'gold', 26, 1.2);
+      this.addBurst('gold', SPOT.dice.x, SPOT.dice.y - 96, 'gold', 0, 90);
+      this.addBurst('shock', SPOT.dice.x + 20, SPOT.dice.y - 104, 'gold', 0, 90);
+      this.addBurst('heart', SPOT.dice.x + 72, SPOT.dice.y - 110, 'pink', 0, 60);
+      this.addPopup(SPOT.dice.x, SPOT.dice.y - 258, '테소로 님의 갑옷이 빛난다!', 'gold', 12, 1.1);
+      this.sound('rushStart');
+    } else {
+      this.addPopup(SPOT.dice.x + 4, SPOT.dice.y - 236, '아이언 피스트 러시!!', 'white', 26, 1.2);
+      this.addPopup(SPOT.dice.x + 4, SPOT.dice.y - 210, '주사위 박치기 피니시!', 'teal', 14, 1.3);
+      this.addBurst('fist', SPOT.dice.x, SPOT.dice.y - 100, 'white', 0, 84);
+      this.addBurst('shock', SPOT.dice.x + 20, SPOT.dice.y - 104, 'teal', 0, 84);
+      this.sound('fistRushStart');
+    }
+    this.note(useAxe ? '황금도끼 러시!!' : '맨몸 필살기 — 아이언 피스트 러시!', useAxe ? 'gold' : 'white');
     return true;
   }
 
@@ -1376,35 +1611,36 @@ export class DuelModel {
     const growth = Math.min(7, Math.floor(this.swings / RULES.rushGrowthEvery));
     const dmg = Math.max(1, Math.round((RULES.rushBaseDamage + growth) * this.perks.rushBaseMult * this.rushDamageMult()));
     this.lastRushDamage = dmg;
-    this.swingAxe(dmg);
+    this.swingStrike(dmg);
     return true;
   }
 
-  private swingAxe(dmg: number) {
+  private swingStrike(dmg: number) {
     const angle = -1.2 + ((this.swings * 2.399963) % 2.4) - 1.2;
     this.swingsFx.push({ at: this.time, index: this.swings, angle, power: dmg });
     this.swingsFx = this.swingsFx.filter(s => this.time - s.at < 0.26).slice(-12);
-    this.hitEnemy(dmg, 'axe', angle);
+    const useAxe = this.rushStyle === 'axe';
+    this.hitEnemy(dmg, useAxe ? 'axe' : 'fist', angle);
     if (this.phase !== 'fight') return;
     this.hitstop = Math.max(this.hitstop, 0.045);
     // 연타가 이어질수록 카메라가 더 거세게 떨린다
     this.shake = Math.max(this.shake, 5 + Math.min(7, this.swings / 5));
     const e = SPOT.enemy;
-    this.addBurst('gold', e.x - 10 + Math.sin(this.swings * 1.7) * 14, e.y - 108 + Math.cos(this.swings * 1.3) * 10, 'gold', angle, 56 + Math.min(34, this.swings * 2));
+    this.addBurst(useAxe ? 'gold' : 'fist', e.x - 10 + Math.sin(this.swings * 1.7) * 14, e.y - 108 + Math.cos(this.swings * 1.3) * 10, useAxe ? 'gold' : 'white', angle, 56 + Math.min(34, this.swings * 2));
     if (this.swings % 3 === 0) {
-      this.addBurst('axe', e.x, e.y - 104, 'white', angle + 0.9, 88);
+      this.addBurst(useAxe ? 'axe' : 'fist', e.x, e.y - 104, useAxe ? 'white' : 'teal', angle + 0.9, 88);
     }
     if (this.has('axe-overload')) this.addBurst('heart', SPOT.enemy.x - 62, SPOT.enemy.y - 112, 'pink', 0, 54);
     if (this.has('pain-vamp')) {
       this.hp = Math.min(this.maxHp, this.hp + 1);
       this.addPopup(SPOT.dice.x + 96, SPOT.dice.y - 150, '+1', 'teal', 11, 0.4);
     }
-    this.sound('axeHit');
+    this.sound(useAxe ? 'axeHit' : 'fistHit');
   }
 
   // ─────────────────────────── shop ───────────────────────────
 
-  private openShop() {
+  openShop() {
     this.phase = 'shop';
     this.shopsOpened++;
     this.inputLockUntil = this.clock + RULES.shopInputLock;
@@ -1432,30 +1668,6 @@ export class DuelModel {
     this.sound('coin');
     this.note(item ? item.name + ' 구매 (−' + offer.price + ' G)' : '구매', 'gold');
     this.emitMeta({ type: 'item', id: offer.id });
-    return true;
-  }
-
-  /** [👑 테소로 황금갑옷] 탭 — 다음 단계 갑옷을 고정 구매/강화 */
-  buyArmor(): boolean {
-    if (this.phase !== 'shop' || this.inputLocked) return false;
-    const next = this.armorOffer();
-    if (!next || next.sold) return false;
-    if (this.gold < next.price) {
-      this.sound('ui');
-      return false;
-    }
-    this.gold -= next.price;
-    this.owned[next.id] = (this.owned[next.id] ?? 0) + 1;
-    this.sound('armor');
-    this.sound('coin');
-    this.flash = 0.45;
-    this.flashTone = 'gold';
-    this.shake = Math.max(this.shake, 7);
-    this.addBurst('gold', SPOT.dice.x, SPOT.dice.y - 96, 'gold', 0, 100);
-    this.addBurst('shock', SPOT.dice.x, SPOT.dice.y - 100, 'gold', 0, 80);
-    const item = ITEM_MAP[next.id];
-    this.note(item ? item.name + ' 강화 (−' + next.price + ' G) — 황금갑옷 ' + this.armorTier + '단계' : '황금갑옷 강화', 'gold');
-    this.emitMeta({ type: 'armor', tier: this.armorTier });
     return true;
   }
 
@@ -1564,8 +1776,8 @@ export class DuelModel {
     if (taunt) m *= RULES.tauntBonus;
     if (this.has('near-death') && ratio <= 0.35) m *= 2;
     if (this.has('glass-blessing')) m *= 1.8;
-    // 2단계 황금 흉갑: 기모찌 획득 +20%
-    if (this.armorTier >= 2) m *= 1.2;
+    // 황금 건틀릿: 기모찌 획득 +15%
+    m *= this.armorStats.kimochiGainMult;
     // 영구 강화: 변태 기질 — 기본 기모찌 획득량 +10%/레벨
     m *= this.perks.kimochiGainMult;
     return m;
@@ -1573,12 +1785,12 @@ export class DuelModel {
 
   /** 받는 피해 — 적 파워·갑옷·유리몸·맷집 */
   incomingDamage(weight: Weight, taunt: boolean): number {
+    if (this.invincible) return 0;
     const base = taunt ? RULES.naked.taunt : RULES.naked[weight];
     let dmg = base * this.stagePower;
     if (this.has('glass-blessing')) dmg *= 1.3;
-    // 1단계 −20% · 2단계 −35% · 3단계 −50%
-    const armor = [1, 0.8, 0.65, 0.5][this.armorTier];
-    dmg *= armor;
+    // 황금 견갑(−10%) · 황금 흉갑(−15%) 합산
+    dmg *= this.armorStats.damageTakenMult;
     if (this.has('steel-hide') && this.rng() < 0.3) dmg *= 0.5;
     if (this.guardBroken) dmg *= RULES.guardBrokenDamage;
     return Math.max(1, Math.round(dmg));
@@ -1646,7 +1858,7 @@ export class DuelModel {
 
     if (guarding) {
       // ── 일반 가드: 피해 경감, 기모찌 소량
-      const dmg = Math.max(1, Math.round(this.incomingDamage(weight, taunt) * RULES.guardDamageScale));
+      const dmg = this.invincible ? 0 : Math.max(1, Math.round(this.incomingDamage(weight, taunt) * RULES.guardDamageScale));
       this.hp = Math.max(0, this.hp - dmg);
       this.stats.damageTaken += dmg;
       this.stats.guarded++;
@@ -1704,8 +1916,8 @@ export class DuelModel {
     this.addPopup(SPOT.dice.x + 106, SPOT.dice.y - 156, '기모찌 +' + gain, 'gold', 15, 0.85);
     this.addPopup(SPOT.dice.x - 102, SPOT.dice.y - 148, '−' + dmg, 'red', 18, 0.8);
     this.sound('naked');
-    const armorBonus = this.armorTier >= 1 ? RULES.armorGoldBonus : 0;
-    this.addGold((taunt ? RULES.tauntGold : RULES.nakedGold) + armorBonus);
+    // 황금 각반: 맨몸 피격 골드 +2G
+    this.addGold((taunt ? RULES.tauntGold : RULES.nakedGold) + this.armorStats.nakedGoldBonus);
     this.rollJackpot();
 
     // 적이 경악한다
@@ -1770,6 +1982,7 @@ export class DuelModel {
 
   private endRush() {
     const bossAlive = this.enemyHp > 0;
+    const useAxe = this.rushStyle === 'axe';
     this.rushing = false;
     this.rushAt = -1;
     this.rushEndsAt = -1;
@@ -1779,22 +1992,27 @@ export class DuelModel {
     const bonus = Math.min(RULES.rushFinisherMaxBonus, this.stats.swings);
     const dmg = Math.max(1, Math.round((RULES.rushFinisher + bonus) * this.rushDamageMult()));
     this.swingsFx.push({ at: this.time, index: 0, angle: 1.7, power: 2.5 });
-    this.hitEnemy(dmg, 'finisher', 1.7);
+    this.hitEnemy(dmg, useAxe ? 'finisher' : 'headbutt', 1.7);
     if (this.phase !== 'fight') return;
     this.hitstop = Math.max(this.hitstop, 0.28);
     this.shake = Math.max(this.shake, 20);
     this.flash = Math.max(this.flash, 0.52);
-    this.flashTone = 'gold';
+    this.flashTone = useAxe ? 'gold' : 'teal';
     this.enemyStaggerUntil = this.time + 0.9;
     this.nextAttackAt = this.time + 1.2;
-    this.sound('axeFinisher');
-    this.note('황금도끼 마무리 일격 ' + dmg, 'gold');
+    if (useAxe) {
+      this.sound('axeFinisher');
+      this.note('황금도끼 마무리 일격 ' + dmg, 'gold');
+    } else {
+      this.sound('fistFinisher');
+      this.note('주사위 박치기 피니시! ' + dmg, 'teal');
+    }
   }
 
-  private hitEnemy(dmg: number, kind: 'axe' | 'finisher' | 'bonus', angle: number) {
+  private hitEnemy(dmg: number, kind: 'axe' | 'fist' | 'finisher' | 'headbutt' | 'bonus', angle: number) {
     const e = SPOT.enemy;
     // 카리나의 유혹: 적이 받는 피해 +25%
-    const final = this.time < this.enemyVulnUntil ? Math.max(1, Math.round(dmg * (1 + RULES.carinaVulnBonus))) : dmg;
+    const final = this.enemyVulnUntil > this.time ? Math.max(1, Math.round(dmg * (1 + RULES.carinaVulnBonus))) : dmg;
     this.enemyHp = Math.max(0, this.enemyHp - final);
     this.stats.damageDealt += final;
     this.enemyHurtUntil = this.time + 0.16;
@@ -1804,10 +2022,18 @@ export class DuelModel {
       this.addBurst('gold', e.x, e.y - 108, 'gold', angle, 150);
       this.addBurst('shock', e.x, e.y - 108, 'gold', 0, 150);
       this.addBurst('heart', e.x, e.y - 108, 'pink', 0, 110);
+    } else if (kind === 'headbutt') {
+      this.addPopup(e.x, e.y - 208, '−' + final, 'teal', 32, 1.2);
+      this.addBurst('headbutt', e.x, e.y - 108, 'teal', angle, 150);
+      this.addBurst('shock', e.x, e.y - 108, 'white', 0, 140);
+      this.addBurst('heart', e.x, e.y - 108, 'pink', 0, 100);
     } else if (kind === 'bonus') {
       this.addPopup(e.x - 20 + Math.sin(this.time * 40) * 14, e.y - 176, '−' + final, 'teal', 18, 0.65);
       this.addBurst('shock', e.x, e.y - 96, 'teal', 0, 70);
-      this.addBurst('axe', e.x, e.y - 104, 'teal', angle, 62);
+      this.addBurst('fist', e.x, e.y - 104, 'teal', angle, 62);
+    } else if (kind === 'fist') {
+      this.addPopup(e.x + Math.sin(this.time * 44) * 22, e.y - 178, '−' + final, 'white', 15 + Math.min(8, final), 0.55);
+      this.addBurst('fist', e.x, e.y - 104, 'white', angle, 66);
     } else {
       this.addPopup(e.x + Math.sin(this.time * 44) * 22, e.y - 178, '−' + final, 'white', 15 + Math.min(8, final), 0.55);
       this.addBurst('axe', e.x, e.y - 104, 'gold', angle, 66);
@@ -1829,8 +2055,8 @@ export class DuelModel {
     this.flashTone = 'red';
     this.sound('lose');
     // 런 종료 보상 — 도달한 스테이지가 높을수록 칩을 더 준다
-    const runEndChips = CHIPS.runEndLoseBase + Math.max(0, this.stageNumber - 1) * CHIPS.runEndLosePerStage;
-    this.awardChips(runEndChips, 'runEnd');
+    const runEndGold = GOLD_REWARDS.runEndLoseBase + Math.max(0, this.stageNumber - 1) * GOLD_REWARDS.runEndLosePerStage;
+    this.awardGold(runEndGold, 'runEnd');
     this.emitMeta({ type: 'runEnd', result: 'lose', stage: this.stageNumber, runDefeats: this.runDefeats });
   }
 
@@ -1851,10 +2077,10 @@ export class DuelModel {
     this.addGold(RULES.defeatGold);
     this.note(this.stage.name + ' 격파! +' + RULES.defeatGold + ' G', 'gold');
 
-    // 테소로 칩: 적 격파 + 스테이지 클리어
+    // 골드: 적 격파 + 스테이지 클리어
     this.runDefeats++;
-    this.awardChips(CHIPS.defeat, 'defeat');
-    this.awardChips(CHIPS.clear, 'clear');
+    this.awardGold(GOLD_REWARDS.defeat, 'defeat');
+    this.awardGold(GOLD_REWARDS.clear, 'clear');
     this.emitMeta({
       type: 'defeat',
       enemy: this.stage.id,
@@ -1878,7 +2104,7 @@ export class DuelModel {
       this.rushEndsAt = -1;
       this.inputLockUntil = this.clock + RULES.shopInputLock;
       this.sound('win');
-      this.awardChips(CHIPS.runEndWin, 'runEnd');
+      this.awardGold(GOLD_REWARDS.runEndWin, 'runEnd');
       this.emitMeta({
         type: 'runEnd',
         result: 'win',
@@ -1918,14 +2144,16 @@ export class DuelModel {
   }
 
   /**
-   * 전투 중 필요한 순간에만 짧게 뜨는 큐. 설명은 [ ? 가이드 ] 모달로 옮겼으므로
+   * 전투 중 필요한 순간에만 짧게 뜨는 큐. 설명은 [ 가이드 ] 모달로 옮겼으므로
    * 평소에는 빈 문자열을 돌려줘 화면을 비워 둔다.
    */
   hint(): { text: string; tone: HintTone } {
     if (this.phase !== 'fight') return { text: '', tone: 'idle' };
-    if (this.rushing) return { text: '연타!! 황금도끼!', tone: 'gold' };
+    if (this.rushing) return this.rushStyle === 'axe' ? { text: '연타!! 황금도끼!', tone: 'gold' } : { text: '연타!! 주사위 박치기!', tone: 'blue' };
     if (this.guardBroken) return { text: '패기 봉인!', tone: 'red' };
-    if (this.kimochi >= RULES.maxKimochi) return { text: '황금도끼 러시!', tone: 'gold' };
+    if (this.kimochi >= RULES.maxKimochi) {
+      return this.hasGoldenAxe ? { text: '황금도끼 러시!', tone: 'gold' } : { text: '아이언 피스트!', tone: 'blue' };
+    }
     if (this.hp <= this.maxHp * 0.25) return { text: '빈사! 패기로 버텨라', tone: 'red' };
     const next = this.nextHit();
     if (next && next.lead <= RULES.justWindow) return { text: '지금!! 패기!', tone: 'gold' };

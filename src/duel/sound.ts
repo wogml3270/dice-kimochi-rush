@@ -45,6 +45,8 @@ export class DuelSound {
   private lastVoiceIndex: Record<VoiceGroup, number> = { hit: -1, taunt: -1, special: -1 };
   /** 재생 중인 보이스 노드 — 시그니처 대사가 나올 때 피격 신음을 끊는다. */
   private activeVoices: AudioBufferSourceNode[] = [];
+  /** 설정 슬라이더 미리듣기 — 아직 디코드되지 않은 보이스가 준비되면 한 번 재생한다 */
+  private pendingPreviewVoice: number | null = null;
 
   unlock() {
     const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -80,7 +82,13 @@ export class DuelSound {
             })
             .then(bytes => ctx.decodeAudioData(bytes))
             .then(audio => {
-              if (this.context === ctx) this.moanVoices[i - 1] = audio;
+              if (this.context === ctx) {
+                this.moanVoices[i - 1] = audio;
+                if (this.pendingPreviewVoice === i - 1) {
+                  this.pendingPreviewVoice = null;
+                  this.startVoiceBuffer(audio);
+                }
+              }
             })
             .catch(() => {});
         }
@@ -101,6 +109,89 @@ export class DuelSound {
     this.sfxVolume = Math.max(0, Math.min(1, Number.isFinite(sfxVolume) ? sfxVolume : 1));
     this.voiceVolume = Math.max(0, Math.min(1, Number.isFinite(voiceVolume) ? voiceVolume : 1));
     this.applyGains(0.03);
+  }
+
+  /**
+   * 설정 음량 슬라이더 미리듣기 — 볼륨을 바꿀 때마다 귀로 바로 확인한다.
+   *  - previewVoice / previewVoiceIndex(i): kimochi-1~4.mp3 를 쿨다운 없이 즉시 재생
+   *  - previewSfx: 짧은 타격·UI 효과음
+   */
+  previewVoiceIndex(index = 0) {
+    const i = Math.max(0, Math.min(3, Math.round(index)));
+    const ctx = this.context;
+    if (!ctx || !this.voiceGain || !this.enabled) return;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    const buf = this.moanVoices[i];
+    if (buf) {
+      this.startVoiceBuffer(buf);
+      return;
+    }
+    // 아직 로드 전이면 kimochi-1 은 직접 받아서라도 들려준다
+    this.pendingPreviewVoice = i;
+    if (i === 0) {
+      void fetch(import.meta.env.BASE_URL + 'assets/audio/kimochi-1.mp3')
+        .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('missing'))))
+        .then(bytes => ctx.decodeAudioData(bytes))
+        .then(audio => {
+          if (this.context !== ctx) return;
+          this.moanVoices[0] = audio;
+          if (this.pendingPreviewVoice === 0) {
+            this.pendingPreviewVoice = null;
+            this.startVoiceBuffer(audio);
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
+  previewVoice() {
+    this.previewVoiceIndex(0);
+  }
+
+  previewSfx() {
+    const ctx = this.context;
+    if (!ctx || !this.gain || !this.enabled) return;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+    // 짧은 타격음 + UI 톤 — 볼륨 확인용
+    this.tone(320, 140, 0.08, 0.26, 'square');
+    this.tone(760, 980, 0.06, 0.1, 'triangle', 0.012);
+  }
+
+  /** DEV 사운드 테스트 — 큐를 즉시 재생 (AudioContext 가 멈춰 있으면 재개 후) */
+  previewCue(cue: Sound) {
+    const ctx = this.context;
+    if (!ctx || !this.enabled) return;
+    if (ctx.state === 'running') {
+      this.play(cue);
+      return;
+    }
+    if (ctx.state === 'suspended') {
+      void ctx
+        .resume()
+        .then(() => this.play(cue))
+        .catch(() => {});
+    }
+  }
+
+  private startVoiceBuffer(buf: AudioBuffer, rate = 1) {
+    const ctx = this.context;
+    const main = this.voiceGain ?? this.gain;
+    if (!ctx || !main) return;
+    try {
+      const node = ctx.createBufferSource();
+      node.buffer = buf;
+      node.playbackRate.value = rate;
+      const level = ctx.createGain();
+      level.gain.value = 0.92;
+      node.connect(level).connect(main);
+      node.onended = () => {
+        this.activeVoices = this.activeVoices.filter(n => n !== node);
+      };
+      this.activeVoices.push(node);
+      node.start();
+    } catch {
+      /* 재생 실패해도 설정은 그대로 저장된다 */
+    }
   }
 
   private applyGains(smoothing: number) {
@@ -302,6 +393,23 @@ export class DuelSound {
       case 'axeSwing':
         this.grit(1700, 0.06, 0.14, 0, 1.6);
         break;
+      case 'fistRushStart':
+        // 맨몸 필살기 — 黄金の斧 보이스 없이 주먹·박치기 타격음만
+        [196, 262, 330, 392].forEach((n, i) => this.tone(n, n * 1.25, 0.16, 0.16, 'square', i * 0.035));
+        this.grit(520, 0.24, 0.24, 0, 1.1);
+        this.hitPitch = 0;
+        break;
+      case 'fistHit':
+        this.hitPitch = Math.min(12, this.hitPitch + 1);
+        this.tone(170 + this.hitPitch * 10, 55, 0.09, 0.32, 'square');
+        this.grit(640 + this.hitPitch * 70, 0.07, 0.24, 0, 0.9);
+        if (this.hitPitch % 4 === 0) this.tone(520 + this.hitPitch * 24, 620 + this.hitPitch * 24, 0.07, 0.09, 'triangle');
+        break;
+      case 'fistFinisher':
+        this.tone(96, 28, 0.5, 0.62, 'square');
+        this.grit(300, 0.38, 0.46, 0, 0.7);
+        [262, 330, 392].forEach((n, i) => this.tone(n, n * 1.2, 0.22, 0.15, 'triangle', 0.04 + i * 0.05));
+        break;
       case 'axeHit':
         this.hitPitch = Math.min(12, this.hitPitch + 1);
         this.tone(180 + this.hitPitch * 12, 60, 0.1, 0.3);
@@ -338,4 +446,31 @@ export class DuelSound {
         break;
     }
   };
+}
+
+/** 설정 슬라이더 미리듣기용 디바운스 (기본 150ms) — 테스트·화면이 같은 걸 쓴다 */
+export function createSliderPreview(play: () => void, delay = 150) {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const trigger = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      play();
+    }, delay);
+  };
+  const flush = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+      play();
+    }
+  };
+  const cancel = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  const pending = () => timer !== null;
+  return { trigger, flush, cancel, pending };
 }

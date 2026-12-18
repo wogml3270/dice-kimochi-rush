@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { ARMOR_ITEMS, DuelModel, ITEMS, RULES, STAGES, VIP_ITEMS, type Sound } from '../src/duel/model';
+import {
+  ARMOR_PARTS,
+  ARMOR_PART_IDS,
+  ARMOR_PART_MAP,
+  DuelModel,
+  ITEMS,
+  RULES,
+  SPOT,
+  STAGES,
+  VIP_ITEMS,
+  computeArmorStats,
+  partEffectScale,
+  type ArmorPartId,
+  type Sound,
+} from '../src/duel/model';
 
 function make(stageIndex = 0, rng: () => number = () => 0.99) {
   const sounds: Sound[] = [];
@@ -67,6 +81,18 @@ function heavyNakedLoss(stageIndex: number, setup?: (m: DuelModel) => void) {
   const a = openPattern(m, idx);
   advanceElapsed(m, a.def.hits[0].at + 0.03);
   return RULES.playerHp - m.hp;
+}
+
+/** 황금갑옷 부위를 장착한 상태로 가장 무거운 첫 공격을 맨몸으로 맞아 실제 피해를 돌려준다. */
+function heavyNakedLossWith(stageIndex: number, parts: ArmorPartId[]) {
+  const { m } = make(stageIndex);
+  m.setPerks({ armorParts: parts });
+  m.nextAttackAt = 1e9;
+  const idx = m.stage.patterns.findIndex(p => p.hits[0].weight === 'heavy');
+  const before = m.hp;
+  const a = openPattern(m, idx);
+  advanceElapsed(m, a.def.hits[0].at + 0.03);
+  return { m, dmg: before - m.hp };
 }
 
 describe('밀짚모자 해적단 스테이지 구성 — 난이도 5배 이상 상향', () => {
@@ -169,11 +195,11 @@ describe('처맞기 핵심 루프 — 맨몸 피격이 기모찌를 터뜨린다
     const a = openPattern(m, 0);
     advanceElapsed(m, a.def.hits[0].at + 0.03);
     const moan = m.popups.find(p => /기모찌|아아앗|최고야|때려줘|쭈욱|거기/.test(p.text))!;
-    expect(moan.y).toBeLessThan(400 - 215); // 머리 위
+    expect(moan.y).toBeLessThan(SPOT.dice.y - 215); // 머리 위
     const gain = m.popups.find(p => p.text.startsWith('기모찌 +'))!;
     const dmg = m.popups.find(p => p.text.startsWith('−'))!;
-    expect(gain.x).toBeGreaterThan(140 + 60); // 다이스 오른쪽
-    expect(dmg.x).toBeLessThan(140 - 60); // 다이스 왼쪽
+    expect(gain.x).toBeGreaterThan(SPOT.dice.x + 60); // 다이스 오른쪽
+    expect(dmg.x).toBeLessThan(SPOT.dice.x - 60); // 다이스 왼쪽
   });
 
   it('HP가 낮을수록 같은 공격의 기모찌가 커진다', () => {
@@ -292,7 +318,7 @@ describe('도발 — 강공격을 끌어내 기모찌 2배', () => {
   });
 });
 
-describe('그란 테소로 상점 — [👑 황금갑옷] 탭과 [🎰 VIP 상점] 탭 분리', () => {
+describe('그란 테소로 상점 — [👑 황금갑옷 4부위] 탭과 [🎰 VIP 상점] 탭 분리', () => {
   it('스테이지 클리어 시 상점이 열리고 VIP 슬롯에 황금갑옷이 섞이지 않는다', () => {
     const { m } = make(0);
     m.hp = 50;
@@ -304,11 +330,17 @@ describe('그란 테소로 상점 — [👑 황금갑옷] 탭과 [🎰 VIP 상�
       expect(VIP_ITEMS.some(i => i.id === offer.id)).toBe(true);
     }
     expect(m.gold).toBe(RULES.defeatGold + RULES.clearGold);
-    expect(m.armorTier).toBe(0);
     expect(m.armored).toBe(false);
-    // 황금갑옷 탭에는 1단계가 고정으로 올라와 있다
-    expect(m.armorOffer()?.id).toBe('tesoro-armor');
-    expect(ARMOR_ITEMS.map(i => i.id)).toEqual(['tesoro-armor', 'tesoro-armor-2', 'tesoro-armor-3']);
+    expect(m.hasGoldenAxe).toBe(false);
+    expect(m.equippedParts).toEqual([]);
+    // 황금갑옷은 4부위로 세분화되어 있고, 상점 강화 비용이 정의돼 있다
+    expect(ARMOR_PARTS.map(p => p.id)).toEqual(['pauldron', 'cuirass', 'gauntlet', 'greaves']);
+    expect(ARMOR_PARTS.map(p => p.slot)).toEqual(['어깨', '몸통', '팔', '다리']);
+    expect(ARMOR_PARTS.map(p => p.name)).toEqual(['황금 견갑', '황금 흉갑', '황금 건틀릿', '황금 각반']);
+    for (const p of ARMOR_PARTS) {
+      expect(p.upgradeCosts.length).toBe(2);
+      expect(ARMOR_PART_MAP[p.id]).toBe(p);
+    }
   });
 
   it('상점 진입 직후 0.9초 입력 락 — 연타로 상점을 넘길 수 없다', () => {
@@ -317,9 +349,9 @@ describe('그란 테소로 상점 — [👑 황금갑옷] 탭과 [🎰 VIP 상�
     expect(m.phase).toBe('shop');
     expect(m.inputLocked).toBe(true);
     const gold = m.gold;
-    expect(m.buyArmor()).toBe(false);
     expect(m.buyOffer(0)).toBe(false);
     expect(m.reroll()).toBe(false);
+    expect(m.upgradePart('gauntlet')).toBe(false);
     expect(m.leaveShop()).toBe(false);
     expect(m.phase).toBe('shop');
     expect(m.gold).toBe(gold);
@@ -331,84 +363,134 @@ describe('그란 테소로 상점 — [👑 황금갑옷] 탭과 [🎰 VIP 상�
     expect(m.stageIndex).toBe(1);
   });
 
-  it('황금갑옷 1단계: 받는 피해 −20%, 맨몸 피격 골드 +2G', () => {
+  it('황금 견갑: 받는 피해 −10%, 도발 쿨타임 −10%', () => {
     const bare = heavyNakedLoss(0);
-    const armored = heavyNakedLoss(0, m => {
-      m.owned['tesoro-armor'] = 1;
-    });
     expect(bare).toBe(13);
-    expect(armored).toBe(Math.round(13 * 0.8));
+    const { m: armored, dmg } = heavyNakedLossWith(0, ['pauldron']);
+    expect(dmg).toBe(Math.round(13 * 0.9));
+    expect(armored.maxHp).toBe(RULES.playerHp); // 견갑은 최대 체력 변화 없음
 
     const { m } = make(0);
-    clearStage(m);
-    waitLock(m);
-    const gold = m.gold;
-    const price = m.armorOffer()!.price;
-    expect(m.buyArmor()).toBe(true);
-    expect(m.gold).toBe(gold - price);
-    expect(m.armorTier).toBe(1);
-    expect(m.armored).toBe(true);
-    expect(m.armorOffer()?.id).toBe('tesoro-armor-2');
-    // 같은 단계를 두 번 살 수 없다
-    const after = m.gold;
-    expect(m.buyArmor()).toBe(false);
-    expect(m.gold).toBe(after);
+    m.setPerks({ armorParts: ['pauldron'] });
+    advanceTime(m, 0.1);
+    expect(m.taunt()).toBe(true);
+    expect(m.tauntCooldownUntil - m.time).toBeCloseTo(RULES.tauntCooldown * 0.9, 5);
 
-    // 맨몸 피격 골드 +2G
-    const { m: hit } = make(0);
-    hit.owned['tesoro-armor'] = 1;
-    const a = openPattern(hit, 0);
-    advanceElapsed(hit, a.def.hits[0].at + 0.03);
-    expect(hit.gold).toBe(RULES.nakedGold + RULES.armorGoldBonus);
+    const bareTaunt = make(0).m;
+    advanceTime(bareTaunt, 0.1);
+    expect(bareTaunt.taunt()).toBe(true);
+    expect(bareTaunt.tauntCooldownUntil - bareTaunt.time).toBeCloseTo(RULES.tauntCooldown, 5);
   });
 
-  it('황금갑옷 2단계: 받는 피해 −35%, 기모찌 획득 +20%', () => {
-    const { m } = make(0);
-    m.owned['tesoro-armor'] = 1;
-    m.owned['tesoro-armor-2'] = 1;
-    expect(m.armorTier).toBe(2);
-    const a = openPattern(m, 0);
-    advanceElapsed(m, a.def.hits[0].at + 0.03);
-    expect(RULES.playerHp - m.hp).toBe(Math.round(13 * 0.65));
-    expect(m.kimochi).toBe(Math.round(14 * 1.5 * 1.2));
+  it('황금 흉갑: 받는 피해 −15%, 최대 체력 +25', () => {
+    const { m, dmg } = heavyNakedLossWith(0, ['cuirass']);
+    expect(m.maxHp).toBe(RULES.playerHp + 25);
+    expect(m.hp).toBe(RULES.playerHp + 25 - Math.round(13 * 0.85));
+    expect(dmg).toBe(Math.round(13 * 0.85));
+
+    // 견갑 + 흉갑을 함께 입으면 피해 배율이 곱해진다 (0.9 × 0.85)
+    const both = heavyNakedLossWith(0, ['pauldron', 'cuirass']);
+    expect(both.dmg).toBe(Math.round(13 * 0.9 * 0.85));
   });
 
-  it('황금갑옷 3단계: 받는 피해 −50%, 황금도끼 러시 피해 +35%', () => {
+  it('황금 건틀릿: 기모찌 획득 +15%, 황금도끼 러시 피해 +20% (+ 황금도끼 러시 해금)', () => {
+    const plain = make(0);
+    const a = openPattern(plain.m, 0);
+    advanceElapsed(plain.m, a.def.hits[0].at + 0.03);
+    expect(plain.m.kimochi).toBe(Math.round(14 * 1.5));
+
     const { m } = make(0);
-    m.owned['tesoro-armor'] = 1;
-    m.owned['tesoro-armor-2'] = 1;
-    m.owned['tesoro-armor-3'] = 1;
-    expect(m.armorTier).toBe(3);
-    expect(m.armorOffer()).toBe(null);
-    m.nextAttackAt = 0;
-    const a = openPattern(m, 0);
-    advanceElapsed(m, a.def.hits[0].at + 0.03);
-    expect(RULES.playerHp - m.hp).toBe(Math.round(13 * 0.5));
+    m.setPerks({ armorParts: ['gauntlet'] });
+    expect(m.hasGoldenAxe).toBe(true);
+    const b = openPattern(m, 0);
+    advanceElapsed(m, b.def.hits[0].at + 0.03);
+    expect(m.kimochi).toBe(Math.round(14 * 1.5 * 1.15));
 
     const rush = make(0);
-    rush.m.owned['tesoro-armor'] = 1;
-    rush.m.owned['tesoro-armor-2'] = 1;
-    rush.m.owned['tesoro-armor-3'] = 1;
+    rush.m.setPerks({ armorParts: ['gauntlet'] });
+    rush.m.enemyHp = 500;
     rush.m.kimochi = RULES.maxKimochi;
     rush.m.startRush();
-    const hp = rush.m.enemyHp;
     rush.m.mash();
-    expect(hp - rush.m.enemyHp).toBe(Math.round(RULES.rushBaseDamage * 1.35));
+    expect(500 - rush.m.enemyHp).toBe(Math.round(RULES.rushBaseDamage * 1.2));
   });
 
-  it('상점에서 1→2→3단계로 차례대로만 강화되고 상위 단계는 이전 단계가 필요하다', () => {
+  it('황금 각반: 패기 소모 −15%, 맨몸 피격 골드 +2G', () => {
     const { m } = make(0);
+    m.setPerks({ armorParts: ['greaves'] });
+    m.pressGuard();
+    expect(m.haki).toBeCloseTo(100 - RULES.guardPressCost * 0.85, 5);
+    m.releaseGuard();
+
+    const { m: hit } = make(0);
+    hit.setPerks({ armorParts: ['greaves'] });
+    const a = openPattern(hit, 0);
+    advanceElapsed(hit, a.def.hits[0].at + 0.03);
+    expect(hit.gold).toBe(RULES.nakedGold + 2);
+  });
+
+  it('4부위 합산 스탯과 강화 레벨 배수 — Lv1 ×1, Lv2 ×1.5, Lv3 ×2', () => {
+    expect(partEffectScale(1)).toBe(1);
+    expect(partEffectScale(2)).toBe(1.5);
+    expect(partEffectScale(3)).toBe(2);
+    const all = computeArmorStats(ARMOR_PART_IDS);
+    expect(all.goldenAxe).toBe(true);
+    expect(all.damageTakenMult).toBeCloseTo(0.9 * 0.85, 5);
+    expect(all.tauntCooldownMult).toBeCloseTo(0.9, 5);
+    expect(all.maxHpBonus).toBe(25);
+    expect(all.kimochiGainMult).toBeCloseTo(1.15, 5);
+    expect(all.rushDamageMult).toBeCloseTo(1.2, 5);
+    expect(all.hakiCostMult).toBeCloseTo(0.85, 5);
+    expect(all.nakedGoldBonus).toBe(2);
+
+    const bare = computeArmorStats([]);
+    expect(bare.goldenAxe).toBe(false);
+    expect(bare.damageTakenMult).toBe(1);
+    expect(bare.maxHpBonus).toBe(0);
+
+    const lv3 = computeArmorStats(['cuirass', 'greaves'], { cuirass: 3, greaves: 3 });
+    expect(lv3.damageTakenMult).toBeCloseTo(0.7, 5); // −15% × 2배 = −30%
+    expect(lv3.maxHpBonus).toBe(50);
+    expect(lv3.nakedGoldBonus).toBe(4);
+  });
+
+  it('상점에서 골드로 장착 부위를 강화한다 (Lv1→2→3, 최대 후 불가)', () => {
+    const { m } = make(0);
+    m.setPerks({ armorParts: ['gauntlet'] });
     clearStage(m);
     waitLock(m);
     m.gold = 200;
-    expect(m.buyArmor()).toBe(true);
-    expect(m.armorTier).toBe(1);
-    expect(m.buyArmor()).toBe(true);
-    expect(m.armorTier).toBe(2);
-    expect(m.buyArmor()).toBe(true);
-    expect(m.armorTier).toBe(3);
-    expect(m.buyArmor()).toBe(false);
-    expect(m.armorOffer()).toBe(null);
+    expect(m.upgradePart('gauntlet')).toBe(true);
+    expect(m.partLevels.gauntlet).toBe(2);
+    expect(m.gold).toBe(200 - ARMOR_PART_MAP.gauntlet.upgradeCosts[0]);
+    expect(m.upgradePart('gauntlet')).toBe(true);
+    expect(m.partLevels.gauntlet).toBe(3);
+    expect(m.gold).toBe(200 - ARMOR_PART_MAP.gauntlet.upgradeCosts[0] - ARMOR_PART_MAP.gauntlet.upgradeCosts[1]);
+    expect(m.upgradePart('gauntlet')).toBe(false); // MAX
+    expect(m.gold).toBeGreaterThanOrEqual(0);
+
+    // 미장착 부위는 강화할 수 없고, 골드가 모자라면 거절한다
+    expect(m.upgradePart('pauldron')).toBe(false);
+    const poor = make(0);
+    poor.m.setPerks({ armorParts: ['greaves'] });
+    clearStage(poor.m);
+    waitLock(poor.m);
+    poor.m.gold = 1;
+    expect(poor.m.upgradePart('greaves')).toBe(false);
+    expect(poor.m.partLevels.greaves).toBeUndefined();
+  });
+
+  it('흉갑을 상점에서 새로 장착하면 최대 체력과 현재 체력이 +25 늘어난다', () => {
+    const { m } = make(0);
+    clearStage(m);
+    waitLock(m);
+    const hpBefore = m.hp;
+    const maxBefore = m.maxHp;
+    m.setPerks({ armorParts: ['cuirass'] });
+    expect(m.maxHp).toBe(maxBefore + 25);
+    expect(m.hp).toBe(hpBefore + 25);
+    m.setPerks({ armorParts: [] });
+    expect(m.maxHp).toBe(maxBefore);
   });
 
   it('VIP 상점 리롤은 골드를 먹고 3개를 새로 뽑으며 황금갑옷은 절대 나오지 않는다', () => {
@@ -431,9 +513,8 @@ describe('그란 테소로 상점 — [👑 황금갑옷] 탭과 [🎰 VIP 상�
     clearStage(m);
     waitLock(m);
     m.gold = 0;
-    expect(m.buyArmor()).toBe(false);
-    expect(m.armorTier).toBe(0);
     if (m.offers[0]) expect(m.buyOffer(0)).toBe(false);
+    expect(m.offers.every(o => !o.sold)).toBe(true);
   });
 
   it('상점에서 다음 스테이지로 넘어가면 체력을 회복하고 전투가 시작된다', () => {
@@ -675,14 +756,16 @@ describe('기모찌 100% 황금도끼 러시', () => {
     expect(m.rushing).toBe(false);
   });
 
-  it('발동하면 예고 중인 공격을 끊고 기모찌를 0으로 쓴다', () => {
+  it('발동하면 예고 중인 공격을 끊고 기모찌를 0으로 쓴다 (황금갑옷 착용 시 황금도끼 러시)', () => {
     const { m, sounds } = make(0);
+    m.setPerks({ armorParts: ['gauntlet'] });
     openPattern(m, 0);
     m.kimochi = RULES.maxKimochi;
     expect(m.startRush()).toBe(true);
     expect(m.activeAttack).toBe(null);
     expect(m.kimochi).toBe(0);
     expect(m.kimochiDisplay).toBe(100);
+    expect(m.rushStyle).toBe('axe');
     expect(sounds).toContain('rushStart');
   });
 
@@ -701,6 +784,7 @@ describe('기모찌 100% 황금도끼 러시', () => {
 
   it('러시 중에는 강한 참격 이펙트(버스트)와 화면 진동이 쌓인다', () => {
     const { m } = make(0);
+    m.setPerks({ armorParts: ['gauntlet'] });
     m.kimochi = RULES.maxKimochi;
     m.startRush();
     m.mash();
@@ -711,6 +795,7 @@ describe('기모찌 100% 황금도끼 러시', () => {
 
   it('러시가 끝나면 마무리 일격이 들어가고 기모찌가 0으로 돌아온다', () => {
     const { m, sounds } = make(0);
+    m.setPerks({ armorParts: ['gauntlet'] });
     m.kimochi = RULES.maxKimochi;
     m.enemyHp = 5000;
     m.startRush();
@@ -769,7 +854,7 @@ describe('진행과 엔딩 — 4스테이지 클리어 후 루프 없이 승리 
     m.start();
     expect(m.phase).toBe('fight');
     expect(m.stageIndex).toBe(0);
-    expect(m.armorTier).toBe(0);
+    expect(m.armored).toBe(false);
     expect(m.stats.rushes).toBe(0);
     expect(m.maxHp).toBe(RULES.playerHp);
   });

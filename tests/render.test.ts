@@ -212,11 +212,12 @@ function textCtx(): { ctx: CanvasRenderingContext2D; texts: string[] } {
 }
 
 describe('로비 쇼케이스 · 설정 반영 렌더링', () => {
-  it('로비 쇼케이스는 황금갑옷 0~3단계 모두 예외 없이 그린다', () => {
-    for (const tier of [0, 1, 2, 3]) {
+  it('로비 쇼케이스는 황금갑옷 부위 0~4개 조합 모두 예외 없이 그린다', () => {
+    const combos = [[], ['pauldron'], ['cuirass'], ['gauntlet'], ['greaves'], ['pauldron', 'cuirass', 'gauntlet'], ['pauldron', 'cuirass', 'gauntlet', 'greaves']] as const;
+    for (const parts of combos) {
       for (const reduced of [false, true]) {
         const { ctx, calls } = mockCtx();
-        expect(() => drawLobby(ctx, art(), { tier, clock: 1.2, reduced }, 1280, 640)).not.toThrow();
+        expect(() => drawLobby(ctx, art(), { parts: [...parts], clock: 1.2, reduced }, 1280, 640)).not.toThrow();
         expect(calls).toContain('drawImage:9');
       }
     }

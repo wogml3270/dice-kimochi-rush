@@ -1,17 +1,30 @@
 /**
  * 기모찌 다이스 — 로비 영구 진행(메타) 데이터와 로컬 저장.
  *
- *  - 테소로 칩: 적 격파 · 스테이지 클리어 · 런 종료 시 얻는 영구 재화
+ *  - 골드(GOLD): 적 격파 · 스테이지 클리어 · 런 종료 시 얻는 영구 재화.
+ *    런 중 상점에서 쓰는 골드와 같은 단위(G)다. (예전 영구 재화 이름을 골드로 통일)
  *  - 영구 강화 6종 (각 1~5레벨): 무료 초기화 시 전액 환불
- *  - 최고 기록 · 도감(만난 적 / 격파한 적 / 해금한 VIP 아이템 / 최고 황금갑옷 티어)
+ *  - 최고 기록 · 도감(만난 적 / 격파한 적 / 해금한 VIP 아이템)
+ *  - 황금갑옷 4부위: 4스테이지 클리어 뽑기로 해금되고, 인벤토리·상점에서 장착/해제
  *  - 설정(효과음·보이스 음량, 화면 흔들림, 데미지 숫자 팝업)
  *
  * 모든 상태는 localStorage 한 키에 JSON 으로 저장된다.
  */
-import type { DuelPerks, DuelSettings, MetaEvent } from './model';
+import {
+  ARMOR_PART_IDS,
+  ARMOR_PART_MAP,
+  RULES,
+  isArmorPartId,
+  type ArmorPartId,
+  type DuelPerks,
+  type DuelSettings,
+  type MetaEvent,
+} from './model';
 
 export const META_KEY = 'dice-kimochi-rush-meta-v1';
 export const MAX_UPGRADE_LEVEL = 5;
+/** 4부위를 모두 모은 뒤 뽑기에서 중복이 나오면 대신 주는 골드 */
+export const ARMOR_DUPLICATE_GOLD = 50;
 
 export type UpgradeId = 'vitality' | 'pervert' | 'haki' | 'seed' | 'axe' | 'gambler';
 
@@ -23,7 +36,7 @@ export interface UpgradeDef {
   desc: string;
   /** 현재 효과를 보여 줄 짧은 단위 */
   perLevel: string;
-  /** 레벨 1→2→3→4→5 로 올릴 때 드는 테소로 칩 */
+  /** 레벨 1→2→3→4→5 로 올릴 때 드는 골드(G) */
   costs: readonly [number, number, number, number, number];
 }
 
@@ -72,7 +85,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     id: 'gambler',
     name: '도박사의 촉',
     emoji: '🎲',
-    desc: '획득 테소로 칩 보너스 +15% / 레벨',
+    desc: '획득 골드 보너스 +15% / 레벨',
     perLevel: '+15%',
     costs: [4, 7, 11, 16, 22],
   },
@@ -87,10 +100,10 @@ export interface MetaCollection {
   metEnemies: string[];
   /** 한 번이라도 격파한 밀짚모자 해적단 */
   defeatedEnemies: string[];
-  /** 한 번이라도 보유했던 VIP 상점 아이템 (14종) */
+  /** 한 번이라도 보유했던 VIP 상점 아이템 */
   unlockedItems: string[];
-  /** 지금까지 해금한 가장 높은 황금갑옷 티어 (0~3) */
-  unlockedArmor: number;
+  /** 해금한 황금갑옷 부위 (뽑기로 영구 해금) */
+  armorParts: ArmorPartId[];
 }
 
 export interface MetaBest {
@@ -101,15 +114,17 @@ export interface MetaBest {
 }
 
 export interface MetaState {
-  chips: number;
-  chipsEarnedTotal: number;
+  /** 보유 골드(G) — 런 중 상점 골드와 같은 단위 */
+  gold: number;
+  /** 지금까지 모은 골드 총량 */
+  goldEarnedTotal: number;
   upgrades: Record<UpgradeId, number>;
   best: MetaBest;
   collection: MetaCollection;
+  /** 인벤토리·상점에서 장착 중인 황금갑옷 부위 */
+  equippedParts: ArmorPartId[];
   /** 4스테이지 완전 클리어 여부 — 무한 모드 해금 조건 */
   cleared: boolean;
-  /** 로비 쇼케이스에서 미리 입어 볼 황금갑옷 티어 (0~unlockedArmor) */
-  previewArmor: number;
   settings: DuelSettings;
 }
 
@@ -124,13 +139,13 @@ export function defaultSettings(): DuelSettings {
 
 export function defaultMeta(): MetaState {
   return {
-    chips: 0,
-    chipsEarnedTotal: 0,
+    gold: 0,
+    goldEarnedTotal: 0,
     upgrades: { vitality: 0, pervert: 0, haki: 0, seed: 0, axe: 0, gambler: 0 },
     best: { stage: 0, defeats: 0 },
-    collection: { metEnemies: [], defeatedEnemies: [], unlockedItems: [], unlockedArmor: 0 },
+    collection: { metEnemies: [], defeatedEnemies: [], unlockedItems: [], armorParts: [] },
+    equippedParts: [],
     cleared: false,
-    previewArmor: 0,
     settings: defaultSettings(),
   };
 }
@@ -154,6 +169,11 @@ const uniqueStrings = (value: unknown): string[] => {
   return out;
 };
 
+const orderParts = (value: unknown): ArmorPartId[] => {
+  const list = Array.isArray(value) ? value : [];
+  return ARMOR_PART_IDS.filter(id => list.includes(id));
+};
+
 /** 저장된 원시 JSON(또는 아무 값)을 안전한 MetaState 로 정규화한다. */
 export function normalizeMeta(raw: unknown): MetaState {
   const base = defaultMeta();
@@ -174,11 +194,30 @@ export function normalizeMeta(raw: unknown): MetaState {
     src.settings && typeof src.settings === 'object' ? src.settings : {}
   ) as Record<string, unknown>;
 
-  const unlockedArmor = clampInt(rawCollection.unlockedArmor, 0, 3, 0);
+  // 구버전 세이브: 영구 재화 필드(chips) + 3단계 갑옷(unlockedArmor/previewArmor)
+  const rawGold = src.gold !== undefined ? src.gold : src.chips;
+  const rawGoldTotal = src.goldEarnedTotal !== undefined ? src.goldEarnedTotal : src.chipsEarnedTotal;
+
+  let armorParts: ArmorPartId[] = orderParts(rawCollection.armorParts);
+  if (rawCollection.armorParts === undefined) {
+    const legacyTier = clampInt(rawCollection.unlockedArmor, 0, 3, 0);
+    if (legacyTier >= 1) armorParts = orderParts([...armorParts, 'gauntlet', 'greaves']);
+    if (legacyTier >= 2) armorParts = orderParts([...armorParts, 'cuirass']);
+    if (legacyTier >= 3) armorParts = orderParts([...armorParts, 'pauldron']);
+  }
+
+  let equippedParts: ArmorPartId[];
+  if (Array.isArray(src.equippedParts)) {
+    equippedParts = orderParts(src.equippedParts).filter(id => armorParts.includes(id));
+  } else {
+    // 구버전 previewArmor(티어 0~3) → 해금된 부위 앞에서부터 장착
+    const legacyPreview = clampInt(src.previewArmor, 0, 3, 0);
+    equippedParts = armorParts.slice(0, legacyPreview);
+  }
 
   return {
-    chips: clampInt(src.chips, 0, Number.MAX_SAFE_INTEGER, 0),
-    chipsEarnedTotal: clampInt(src.chipsEarnedTotal, 0, Number.MAX_SAFE_INTEGER, 0),
+    gold: clampInt(rawGold, 0, Number.MAX_SAFE_INTEGER, 0),
+    goldEarnedTotal: clampInt(rawGoldTotal, 0, Number.MAX_SAFE_INTEGER, 0),
     upgrades,
     best: {
       stage: clampInt(rawBest.stage, 0, 9999, 0),
@@ -188,10 +227,10 @@ export function normalizeMeta(raw: unknown): MetaState {
       metEnemies: uniqueStrings(rawCollection.metEnemies),
       defeatedEnemies: uniqueStrings(rawCollection.defeatedEnemies),
       unlockedItems: uniqueStrings(rawCollection.unlockedItems),
-      unlockedArmor,
+      armorParts,
     },
+    equippedParts,
     cleared: src.cleared === true,
-    previewArmor: clampInt(src.previewArmor, 0, unlockedArmor, 0),
     settings: {
       sfxVolume: clampNum(rawSettings.sfxVolume, 0, 1, 1),
       voiceVolume: clampNum(rawSettings.voiceVolume, 0, 1, 1),
@@ -254,13 +293,13 @@ export function clearMeta(storage: MetaRemoveStorage | null = defaultStorage()):
 
 // ───────────────────────────── 영구 강화 계산 ─────────────────────────────
 
-/** 현재 레벨에서 다음 레벨로 올리는 비용 (최고 레벨이면 null) */
+/** 현재 레벨에서 다음 레벨로 올리는 비용 (골드 G, 최고 레벨이면 null) */
 export function upgradeCost(id: UpgradeId, level: number): number | null {
   if (level >= MAX_UPGRADE_LEVEL) return null;
   return UPGRADE_MAP[id].costs[Math.max(0, Math.floor(level))] ?? null;
 }
 
-/** 지금까지 영구 강화에 쓴 칩 총액 — 무료 초기화 시 그대로 환불된다. */
+/** 지금까지 영구 강화에 쓴 골드 총액 — 무료 초기화 시 그대로 환불된다. */
 export function totalUpgradeSpent(meta: MetaState): number {
   let sum = 0;
   for (const def of UPGRADES) {
@@ -274,31 +313,133 @@ export function totalUpgradeSpent(meta: MetaState): number {
 export function buyUpgrade(meta: MetaState, id: UpgradeId): MetaState {
   const level = meta.upgrades[id];
   const cost = upgradeCost(id, level);
-  if (cost === null || meta.chips < cost) return meta;
+  if (cost === null || meta.gold < cost) return meta;
   return {
     ...meta,
-    chips: meta.chips - cost,
+    gold: meta.gold - cost,
     upgrades: { ...meta.upgrades, [id]: level + 1 },
   };
 }
 
-/** 무료 초기화 — 모든 영구 강화를 0으로 되돌리고 쓴 칩을 전액 환불한다. */
+/** 무료 초기화 — 모든 영구 강화를 0으로 되돌리고 쓴 골드를 전액 환불한다. */
 export function resetUpgrades(meta: MetaState): MetaState {
   const refund = totalUpgradeSpent(meta);
   if (refund <= 0) return meta;
   const upgrades = { ...meta.upgrades };
   for (const def of UPGRADES) upgrades[def.id] = 0;
-  return { ...meta, chips: meta.chips + refund, upgrades };
+  return { ...meta, gold: meta.gold + refund, upgrades };
 }
 
-/** 해금한 범위 안에서만 미리 입어 볼 황금갑옷 티어를 고른다. */
-export function selectPreviewArmor(meta: MetaState, tier: number): MetaState {
-  const next = clampInt(tier, 0, meta.collection.unlockedArmor, 0);
-  if (next === meta.previewArmor) return meta;
-  return { ...meta, previewArmor: next };
+// ───────────────────────────── 황금갑옷 4부위: 해금 · 장착 · 뽑기 ─────────────────────────────
+
+export function isPartUnlocked(meta: MetaState, id: ArmorPartId): boolean {
+  return meta.collection.armorParts.includes(id);
 }
 
-/** 영구 강화 레벨 → DuelModel 이 읽는 실제 보너스 수치 */
+export function isPartEquipped(meta: MetaState, id: ArmorPartId): boolean {
+  return meta.equippedParts.includes(id);
+}
+
+/** 해금된 부위를 장착한다. 미해금이거나 이미 장착 중이면 그대로 돌려준다. */
+export function equipPart(meta: MetaState, id: ArmorPartId): MetaState {
+  if (!isPartUnlocked(meta, id) || meta.equippedParts.includes(id)) return meta;
+  return { ...meta, equippedParts: orderParts([...meta.equippedParts, id]) };
+}
+
+/** 장착을 해제한다. */
+export function unequipPart(meta: MetaState, id: ArmorPartId): MetaState {
+  if (!meta.equippedParts.includes(id)) return meta;
+  return { ...meta, equippedParts: meta.equippedParts.filter(p => p !== id) };
+}
+
+/** 인벤토리 슬롯 클릭 — 해금된 부위면 장착/해제를 토글한다. */
+export function toggleEquippedPart(meta: MetaState, id: ArmorPartId): MetaState {
+  if (!isPartUnlocked(meta, id)) return meta;
+  return meta.equippedParts.includes(id) ? unequipPart(meta, id) : equipPart(meta, id);
+}
+
+/** DEV: 부위 해금/잠금 */
+export function unlockPart(meta: MetaState, id: ArmorPartId): MetaState {
+  if (!isArmorPartId(id) || meta.collection.armorParts.includes(id)) return meta;
+  return { ...meta, collection: { ...meta.collection, armorParts: orderParts([...meta.collection.armorParts, id]) } };
+}
+
+export function lockPart(meta: MetaState, id: ArmorPartId): MetaState {
+  if (!meta.collection.armorParts.includes(id)) return meta;
+  return {
+    ...meta,
+    collection: { ...meta.collection, armorParts: meta.collection.armorParts.filter(p => p !== id) },
+    equippedParts: meta.equippedParts.filter(p => p !== id),
+  };
+}
+
+export function unlockAllArmorParts(meta: MetaState): MetaState {
+  const all = [...ARMOR_PART_IDS];
+  const same = all.every(id => meta.collection.armorParts.includes(id));
+  if (same) return meta;
+  return { ...meta, collection: { ...meta.collection, armorParts: all } };
+}
+
+/** 상점 골드 강화 비용 — Lv1→2, Lv2→3 (최고 레벨이면 null) */
+export function armorPartUpgradeCost(id: ArmorPartId, level: number): number | null {
+  const lv = Math.max(1, Math.round(level));
+  if (lv >= RULES.armorPartMaxLevel) return null;
+  return ARMOR_PART_MAP[id].upgradeCosts[lv - 1] ?? null;
+}
+
+export interface ArmorDrawResult {
+  meta: MetaState;
+  /** 새로 해금된 부위. 모두 보유 중이었다면 null */
+  partId: ArmorPartId | null;
+  /** 4부위를 모두 가진 상태에서 나온 중복 */
+  duplicate: boolean;
+  /** 중복 대신 지급한 골드 */
+  goldReward: number;
+}
+
+/**
+ * 🎁 테소로 황금갑옷 뽑기 — 미보유 부위가 있으면 그중 1개를 무작위로 해금하고,
+ * 4부위를 모두 모았으면 중복 대신 골드(ARMOR_DUPLICATE_GOLD G)를 준다.
+ */
+export function drawArmorPart(meta: MetaState, rng: () => number = Math.random): ArmorDrawResult {
+  const unowned = ARMOR_PART_IDS.filter(id => !meta.collection.armorParts.includes(id));
+  if (unowned.length > 0) {
+    const raw = rng();
+    const safe = Number.isFinite(raw) ? Math.abs(raw) : 0;
+    const idx = Math.floor(safe * unowned.length) % unowned.length;
+    const partId = unowned[idx];
+    const next = unlockPart(meta, partId);
+    return { meta: next, partId, duplicate: false, goldReward: 0 };
+  }
+  const reward = ARMOR_DUPLICATE_GOLD;
+  return {
+    meta: { ...meta, gold: meta.gold + reward, goldEarnedTotal: meta.goldEarnedTotal + reward },
+    partId: null,
+    duplicate: true,
+    goldReward: reward,
+  };
+}
+
+// ───────────────────────────── DEV 보조 ─────────────────────────────
+
+export function setMetaGold(meta: MetaState, amount: number): MetaState {
+  const value = Math.max(0, Math.round(Number.isFinite(amount) ? amount : 0));
+  if (value === meta.gold) return meta;
+  return { ...meta, gold: value };
+}
+
+export function maxAllUpgrades(meta: MetaState): MetaState {
+  const upgrades = { ...meta.upgrades };
+  for (const def of UPGRADES) upgrades[def.id] = MAX_UPGRADE_LEVEL;
+  return { ...meta, upgrades };
+}
+
+export function unlockEndless(meta: MetaState): MetaState {
+  if (meta.cleared) return meta;
+  return { ...meta, cleared: true };
+}
+
+/** 영구 강화 레벨 + 장착 부위 → DuelModel 이 읽는 실제 보너스 수치 */
 export function perksFromMeta(meta: MetaState): DuelPerks {
   const lv = meta.upgrades;
   return {
@@ -307,7 +448,8 @@ export function perksFromMeta(meta: MetaState): DuelPerks {
     hakiRegenMult: 1 + lv.haki * 0.12,
     startGold: lv.seed * 8,
     rushBaseMult: 1 + lv.axe * 0.1,
-    chipBonusMult: 1 + lv.gambler * 0.15,
+    goldBonusMult: 1 + lv.gambler * 0.15,
+    armorParts: meta.equippedParts.filter(id => meta.collection.armorParts.includes(id)),
   };
 }
 
@@ -320,13 +462,13 @@ function addUnique(list: string[], value: string): string[] {
 /** DuelModel 이 보내는 이벤트를 메타 상태에 반영해 새 상태를 돌려준다. */
 export function applyMetaEvent(meta: MetaState, ev: MetaEvent): MetaState {
   switch (ev.type) {
-    case 'chips': {
+    case 'gold': {
       const amount = Math.max(0, Math.round(ev.amount));
       if (amount <= 0) return meta;
       return {
         ...meta,
-        chips: meta.chips + amount,
-        chipsEarnedTotal: meta.chipsEarnedTotal + amount,
+        gold: meta.gold + amount,
+        goldEarnedTotal: meta.goldEarnedTotal + amount,
       };
     }
     case 'meet': {
@@ -354,11 +496,6 @@ export function applyMetaEvent(meta: MetaState, ev: MetaEvent): MetaState {
       const unlockedItems = addUnique(meta.collection.unlockedItems, ev.id);
       if (unlockedItems === meta.collection.unlockedItems) return meta;
       return { ...meta, collection: { ...meta.collection, unlockedItems } };
-    }
-    case 'armor': {
-      const unlockedArmor = Math.max(meta.collection.unlockedArmor, clampInt(ev.tier, 0, 3, 0));
-      if (unlockedArmor === meta.collection.unlockedArmor) return meta;
-      return { ...meta, collection: { ...meta.collection, unlockedArmor } };
     }
     case 'runEnd': {
       const stage = Math.max(meta.best.stage, ev.stage, ev.result === 'win' ? 4 : 0);

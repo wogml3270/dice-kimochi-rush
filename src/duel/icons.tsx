@@ -244,7 +244,74 @@ function Champagne() {
   );
 }
 
+/** 황금 견갑 (어깨) */
+function Pauldron() {
+  return (
+    <Frame>
+      <path d="M6 30 C6 18 14 10 24 10 C34 10 42 18 42 30 L36 34 C34 26 30 22 24 22 C18 22 14 26 12 34 Z" fill="#ffd253" />
+      <path d="M8 14 C4 10 2 6 4 2 C10 4 14 8 16 12 Z" fill="#ffe27a" />
+      <path d="M40 14 C44 10 46 6 44 2 C38 4 34 8 32 12 Z" fill="#ffe27a" />
+      <path d="M24 12 L24 30 M16 20 L32 20" stroke="#b47422" strokeWidth="2" fill="none" />
+      <circle cx="24" cy="26" r="3" fill="#7a3f8f" strokeWidth="1.4" />
+    </Frame>
+  );
+}
+
+/** 황금 흉갑 (몸통) */
+function Cuirass() {
+  return (
+    <Frame>
+      <path d="M10 8 L20 12 L28 12 L38 8 L42 20 L36 24 L36 38 L24 44 L12 38 L12 24 L6 20 Z" fill="#ffd253" />
+      <path d="M13 19 L24 25 L35 19 L33 31 L24 36 L15 31 Z" fill="#fff0a0" stroke="none" />
+      <path d="M24 12 L24 44" stroke="#b47422" strokeWidth="2" fill="none" />
+      <circle cx="24" cy="30" r="3.2" fill="#7a3f8f" strokeWidth="1.6" />
+    </Frame>
+  );
+}
+
+/** 황금 건틀릿 (팔) */
+function Gauntlet() {
+  return (
+    <Frame>
+      <path d="M10 44 L8 26 L12 12 L18 10 L20 18 L22 8 L28 8 L30 18 L32 10 L38 12 L38 26 L36 44 Z" fill="#ffd253" />
+      <path d="M14 26 L34 26 L33 40 L15 40 Z" fill="#ffe27a" stroke="none" />
+      <path d="M10 30 L38 30" stroke="#b47422" strokeWidth="2.4" fill="none" />
+      <circle cx="24" cy="35" r="2.6" fill="#7a3f8f" strokeWidth="1.4" />
+    </Frame>
+  );
+}
+
+/** 황금 각반 (다리) */
+function Greaves() {
+  return (
+    <Frame>
+      <path d="M14 6 L34 6 L36 22 L34 34 L40 42 L40 44 L14 44 L14 34 L12 22 Z" fill="#ffd253" />
+      <path d="M18 10 L26 10 L26 32 L18 32 Z" fill="#ffe27a" stroke="none" />
+      <path d="M14 22 L36 22 M14 34 L36 34" stroke="#b47422" strokeWidth="2" fill="none" />
+      <circle cx="30" cy="14" r="2.6" fill="#7a3f8f" strokeWidth="1.4" />
+      <path d="M14 40 L40 40" stroke="#c9862a" strokeWidth="3" fill="none" />
+    </Frame>
+  );
+}
+
+/** 맨손 주먹 — 맨몸 필살기 아이언 피스트 */
+export function FistIcon({ size = 40, className, style }: IconProps) {
+  return (
+    <Frame size={size} className={className} style={style}>
+      <path d="M10 22 C10 16 14 12 18 12 L34 12 C39 12 42 16 42 21 L42 28 C42 36 36 42 27 42 L18 42 C13 42 10 38 10 32 Z" fill="#e8b48a" />
+      <path d="M14 18 L18 14 M21 17 L25 12 M29 17 L33 13" stroke="#8a5a34" strokeWidth="2.2" fill="none" />
+      <path d="M10 28 C6 28 4 30 4 33 C4 37 8 38 12 37" fill="#e8b48a" />
+      <path d="M5 10 L9 6 M44 8 L40 4" stroke="#ffd253" strokeWidth="2.4" fill="none" />
+    </Frame>
+  );
+}
+
 const ICONS: Record<string, (props: IconProps) => ReactElement> = {
+  pauldron: Pauldron,
+  cuirass: Cuirass,
+  gauntlet: Gauntlet,
+  greaves: Greaves,
+  fist: FistIcon,
   armor1: Armor1,
   armor2: Armor2,
   armor3: Armor3,

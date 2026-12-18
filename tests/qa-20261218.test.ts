@@ -52,7 +52,8 @@ describe('DKR-01 — 상점 단축키는 VIP 탭에서만 구매·리롤한다',
     }
     expect(snapshot(m)).toEqual(before);
     expect(m.phase).toBe('shop');
-    expect(m.armorTier).toBe(0);
+    expect(m.equippedParts).toEqual([]);
+    expect(m.hasGoldenAxe).toBe(false);
   });
 
   it('VIP 탭에서는 1·2·3 구매와 R 리롤이 동작한다', () => {

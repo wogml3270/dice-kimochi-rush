@@ -1,8 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { STAGES, VIP_ITEMS, type DuelMode, type DuelSettings } from './model';
+import {
+  ARMOR_PARTS,
+  STAGES,
+  VIP_ITEMS,
+  computeArmorStats,
+  reductionPct,
+  type ArmorPartId,
+  type DuelMode,
+  type DuelSettings,
+} from './model';
 import {
   MAX_UPGRADE_LEVEL,
   UPGRADES,
+  isPartEquipped,
+  isPartUnlocked,
   totalUpgradeSpent,
   upgradeCost,
   type MetaState,
@@ -10,21 +21,11 @@ import {
 } from './meta';
 import { drawLobby, type Art } from './render';
 import { ItemIcon } from './icons';
+import { createSliderPreview } from './sound';
 
 const BASE = import.meta.env.BASE_URL;
 
-type Tab = 'sortie' | 'upgrade' | 'inventory' | 'settings';
-
-const ARMOR_PREVIEW = [
-  { tier: 0, name: '맨몸', sub: '기본 복장', icon: '' },
-  { tier: 1, name: '황금갑옷 1단계', sub: '건틀릿 & 각반', icon: 'armor1' },
-  { tier: 2, name: '황금갑옷 2단계', sub: '황금 흉갑', icon: 'armor2' },
-  { tier: 3, name: '황금갑옷 3단계', sub: '완전체', icon: 'armor3' },
-] as const;
-
-function armorName(tier: number) {
-  return ARMOR_PREVIEW[Math.max(0, Math.min(3, tier))]?.name ?? '맨몸';
-}
+export type LobbyTab = 'sortie' | 'upgrade' | 'inventory';
 
 export interface LobbyProps {
   meta: MetaState;
@@ -34,16 +35,26 @@ export interface LobbyProps {
   onStart: () => void;
   onBuyUpgrade: (id: UpgradeId) => void;
   onResetUpgrades: () => void;
-  onSelectPreviewArmor: (tier: number) => void;
-  onSettingsChange: (patch: Partial<DuelSettings>) => void;
-  onResetMeta: () => void;
+  onTogglePart: (id: ArmorPartId) => void;
   onOpenGuide: () => void;
+  onOpenSettings: () => void;
+  onOpenDev: () => void;
   onUi?: () => void;
 }
 
-/** 로비 쇼케이스 — VIP룸 위에 다이스가 숨 쉬며 서 있는 캔버스 (아이들 애니메이션) */
-function LobbyShowcase({ art, tier }: { art: Art; tier: number }) {
+const equippedPartsOf = (meta: MetaState): ArmorPartId[] =>
+  meta.equippedParts.filter(id => meta.collection.armorParts.includes(id));
+
+function armorSummary(parts: ArmorPartId[]): string {
+  if (parts.length === 0) return '맨몸 (기본 복장)';
+  if (parts.length >= ARMOR_PARTS.length) return '완전한 황금갑옷';
+  return '황금갑옷 ' + parts.length + '부위 · ' + parts.map(id => ARMOR_PARTS.find(p => p.id === id)?.name ?? '').join(' + ');
+}
+
+/** 로비·인벤토리 중앙 쇼케이스 — VIP룸 위에 다이스가 숨 쉬며 서 있는 캔버스 */
+function Showcase({ art, parts, label }: { art: Art; parts: ArmorPartId[]; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const key = parts.join(',');
 
   useEffect(() => {
     const el = ref.current;
@@ -74,7 +85,7 @@ function LobbyShowcase({ art, tier }: { art: Art; tier: number }) {
     const started = performance.now();
     const tick = (ms: number) => {
       const clock = (ms - started) / 1000;
-      drawLobby(c, art, { tier, clock, reduced }, wide, high);
+      drawLobby(c, art, { parts, clock, reduced }, wide, high);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -84,32 +95,56 @@ function LobbyShowcase({ art, tier }: { art: Art; tier: number }) {
       cancelAnimationFrame(raf);
       media.removeEventListener('change', onReduced);
     };
-  }, [art, tier]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [art, key]);
 
-  return <canvas ref={ref} className="lobby__canvas" aria-label="그란 테소로 VIP룸 — 다이스 대기 모습" />;
+  return <canvas ref={ref} className="lobby__canvas" aria-label={label} />;
 }
 
-/** 설정 패널 — 로비 ⚙️ 설정 탭과 전투 중 설정 모달이 같이 쓴다. */
+/** 설정 패널 — 로비 ⚙️ 설정 모달과 전투 중 설정 모달이 같이 쓴다. */
 export function SettingsPanel({
   meta,
   onChange,
   onReset,
+  onPreview,
 }: {
   meta: MetaState;
   onChange: (patch: Partial<DuelSettings>) => void;
   onReset: () => void;
+  /** 슬라이더를 움직일 때마다 볼륨을 귀로 확인하는 미리듣기 */
+  onPreview?: (kind: 'sfx' | 'voice') => void;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const s = meta.settings;
   const sfxPct = Math.round(s.sfxVolume * 100);
   const voicePct = Math.round(s.voiceVolume * 100);
 
+  const previewRef = useRef(onPreview);
+  previewRef.current = onPreview;
+  const previews = useRef<{
+    sfx: ReturnType<typeof createSliderPreview>;
+    voice: ReturnType<typeof createSliderPreview>;
+  } | null>(null);
+  if (!previews.current) {
+    previews.current = {
+      sfx: createSliderPreview(() => previewRef.current?.('sfx'), 150),
+      voice: createSliderPreview(() => previewRef.current?.('voice'), 150),
+    };
+  }
+  useEffect(() => {
+    const p = previews.current;
+    return () => {
+      p?.sfx.cancel();
+      p?.voice.cancel();
+    };
+  }, []);
+
   return (
     <div className="lobby-settings">
       <div className="lobby-settings__row">
         <div className="lobby-settings__label">
           <b>🔊 효과음</b>
-          <span>패기 · 황금도끼 · UI 사운드</span>
+          <span>패기 · 황금도끼 · UI 사운드 — 움직이면 바로 재생</span>
         </div>
         <div className="lobby-settings__slider">
           <input
@@ -119,7 +154,10 @@ export function SettingsPanel({
             step={5}
             value={sfxPct}
             aria-label="효과음 음량"
-            onChange={e => onChange({ sfxVolume: Number(e.target.value) / 100 })}
+            onChange={e => {
+              onChange({ sfxVolume: Number(e.target.value) / 100 });
+              previews.current?.sfx.trigger();
+            }}
           />
           <em>{sfxPct}%</em>
         </div>
@@ -128,7 +166,7 @@ export function SettingsPanel({
       <div className="lobby-settings__row">
         <div className="lobby-settings__label">
           <b>🗣️ 아저씨 보이스</b>
-          <span>기모찌!! · 도발 · 황금도끼 대사</span>
+          <span>기모찌!! 보이스 — 움직이면 바로 「キモティー！！」 재생</span>
         </div>
         <div className="lobby-settings__slider">
           <input
@@ -138,7 +176,10 @@ export function SettingsPanel({
             step={5}
             value={voicePct}
             aria-label="아저씨 보이스 음량"
-            onChange={e => onChange({ voiceVolume: Number(e.target.value) / 100 })}
+            onChange={e => {
+              onChange({ voiceVolume: Number(e.target.value) / 100 });
+              previews.current?.voice.trigger();
+            }}
           />
           <em>{voicePct}%</em>
         </div>
@@ -147,7 +188,7 @@ export function SettingsPanel({
       <div className="lobby-settings__row">
         <div className="lobby-settings__label">
           <b>📳 화면 흔들림</b>
-          <span>피격 · 황금도끼 러시 카메라 셰이크</span>
+          <span>피격 · 필살기 러시 카메라 셰이크</span>
         </div>
         <button
           type="button"
@@ -177,7 +218,7 @@ export function SettingsPanel({
       <div className="lobby-settings__danger">
         <div>
           <b>세이브 데이터 초기화</b>
-          <span>칩 · 영구 강화 · 도감 · 최고 기록 · 설정이 모두 지워진다.</span>
+          <span>골드 · 영구 강화 · 황금갑옷 · 도감 · 최고 기록 · 설정이 모두 지워진다.</span>
         </div>
         {confirmReset ? (
           <div className="lobby-settings__confirm">
@@ -224,18 +265,18 @@ function UpgradeTab({
           <p className="du-kicker">PERMANENT UPGRADE</p>
           <h2>영구 강화</h2>
           <p className="lobby-tab__lead">
-            테소로 칩으로 스탯 6종을 최대 5레벨까지 영구 강화한다. <b>무료 초기화</b>는 쓴 칩을 전액 환불한다.
+            골드(G)로 스탯 6종을 최대 5레벨까지 영구 강화한다. <b>무료 초기화</b>는 쓴 골드를 전액 환불한다.
           </p>
         </div>
         <div className="lobby-tab__wallet">
-          <span>🪙 테소로 칩</span>
-          <b>{meta.chips}</b>
+          <span>🪙 골드 (GOLD)</span>
+          <b>{meta.gold} G</b>
         </div>
       </div>
 
       <div className="lobby-upgrade__bar">
         <span>
-          투자한 칩 <b>{spent}</b> · 환불 예정 <b>{spent}</b>
+          투자한 골드 <b>{spent} G</b> · 환불 예정 <b>{spent} G</b>
         </span>
         {confirmReset ? (
           <div className="lobby-upgrade__confirm">
@@ -247,7 +288,7 @@ function UpgradeTab({
                 setConfirmReset(false);
               }}
             >
-              {spent} 칩 전액 환불하고 초기화
+              {spent} G 전액 환불하고 초기화
             </button>
             <button type="button" className="lobby-ghost" onClick={() => setConfirmReset(false)}>
               취소
@@ -270,7 +311,7 @@ function UpgradeTab({
           const level = meta.upgrades[def.id];
           const maxed = level >= MAX_UPGRADE_LEVEL;
           const cost = upgradeCost(def.id, level);
-          const canBuy = cost !== null && meta.chips >= cost;
+          const canBuy = cost !== null && meta.gold >= cost;
           return (
             <li key={def.id} className={'lobby-upgrade' + (level > 0 ? ' is-owned' : '') + (maxed ? ' is-max' : '')}>
               <span className="lobby-upgrade__emoji" aria-hidden="true">
@@ -295,9 +336,9 @@ function UpgradeTab({
                   <span className="lobby-upgrade__max">MAX</span>
                 ) : (
                   <>
-                    <em className="lobby-upgrade__cost">{cost} 칩</em>
+                    <em className="lobby-upgrade__cost">{cost} G</em>
                     <button type="button" disabled={!canBuy} onClick={() => onBuyUpgrade(def.id)}>
-                      {canBuy ? '강화' : '칩 부족'}
+                      {canBuy ? '강화' : '골드 부족'}
                     </button>
                   </>
                 )}
@@ -310,128 +351,250 @@ function UpgradeTab({
   );
 }
 
-function CollectionTab({
+/** 인벤토리 — 가운데 다이스 캐릭터, 좌우에 부위별 장비 슬롯, 아래 합산 스탯 */
+function InventoryTab({
   meta,
-  onSelectPreviewArmor,
+  art,
+  onTogglePart,
+  onUi,
 }: {
   meta: MetaState;
-  onSelectPreviewArmor: (tier: number) => void;
+  art: Art;
+  onTogglePart: (id: ArmorPartId) => void;
+  onUi?: () => void;
 }) {
-  const unlockedItems = meta.collection.unlockedItems;
-  const unlockedArmor = meta.collection.unlockedArmor;
+  const equipped = equippedPartsOf(meta);
+  const stats = computeArmorStats(equipped);
+  const left = ARMOR_PARTS.filter(p => p.id === 'pauldron' || p.id === 'cuirass');
+  const right = ARMOR_PARTS.filter(p => p.id === 'gauntlet' || p.id === 'greaves');
+
+  const statRows: Array<{ label: string; value: string; on: boolean }> = [
+    { label: '받는 피해', value: stats.damageTakenMult < 1 ? `−${reductionPct(stats.damageTakenMult)}%` : '—', on: stats.damageTakenMult < 1 },
+    { label: '최대 체력', value: stats.maxHpBonus > 0 ? `+${stats.maxHpBonus}` : '—', on: stats.maxHpBonus > 0 },
+    { label: '도발 쿨타임', value: stats.tauntCooldownMult < 1 ? `−${reductionPct(stats.tauntCooldownMult)}%` : '—', on: stats.tauntCooldownMult < 1 },
+    { label: '기모찌 획득', value: stats.kimochiGainMult > 1 ? `+${Math.round((stats.kimochiGainMult - 1) * 100)}%` : '—', on: stats.kimochiGainMult > 1 },
+    { label: '황금도끼 러시 피해', value: stats.rushDamageMult > 1 ? `+${Math.round((stats.rushDamageMult - 1) * 100)}%` : '—', on: stats.rushDamageMult > 1 },
+    { label: '패기 소모', value: stats.hakiCostMult < 1 ? `−${reductionPct(stats.hakiCostMult)}%` : '—', on: stats.hakiCostMult < 1 },
+    { label: '맨몸 피격 골드', value: stats.nakedGoldBonus > 0 ? `+${stats.nakedGoldBonus}G` : '—', on: stats.nakedGoldBonus > 0 },
+  ];
+
+  const slot = (part: (typeof ARMOR_PARTS)[number]) => {
+    const unlocked = isPartUnlocked(meta, part.id);
+    const on = isPartEquipped(meta, part.id);
+    return (
+      <button
+        key={part.id}
+        type="button"
+        className={'inv-slot' + (on ? ' is-equipped' : '') + (unlocked ? '' : ' is-locked')}
+        disabled={!unlocked}
+        aria-pressed={on}
+        aria-label={`${part.slot} 슬롯 ${part.name} ${unlocked ? (on ? '해제' : '장착') : '미보유'}`}
+        onClick={() => {
+          onUi?.();
+          onTogglePart(part.id);
+        }}
+      >
+        <span className="inv-slot__icon" aria-hidden="true">
+          {unlocked ? <ItemIcon id={part.icon} size={42} /> : '🔒'}
+        </span>
+        <span className="inv-slot__body">
+          <em>{part.slot} 슬롯</em>
+          <b>{unlocked ? part.name : '???'}</b>
+          <small>{unlocked ? part.badge : '전 스테이지 클리어 뽑기로 해금'}</small>
+        </span>
+        <i className="inv-slot__state">{!unlocked ? '미보유' : on ? '장착 중 ✓' : '장착'}</i>
+      </button>
+    );
+  };
 
   return (
     <div className="lobby-tab lobby-tab--inventory">
       <div className="lobby-tab__head">
         <div>
-          <p className="du-kicker">INVENTORY · CODEX</p>
-          <h2>인벤 · 도감</h2>
-          <p className="lobby-tab__lead">해금한 황금갑옷을 미리 입어 보고, 만난 해적과 모은 아이템을 확인한다.</p>
+          <p className="du-kicker">EQUIPMENT</p>
+          <h2>🎒 인벤토리</h2>
+          <p className="lobby-tab__lead">
+            슬롯을 눌러 황금갑옷 부위를 장착·해제한다. <b>1부위 이상</b> 장착하면 필살기가 <b>황금도끼 러시</b>로 해금되고,
+            맨몸이면 <b>아이언 피스트</b>가 나간다.
+          </p>
+        </div>
+        <div className="lobby-tab__wallet">
+          <span>🪙 골드 (GOLD)</span>
+          <b>{meta.gold} G</b>
         </div>
       </div>
 
-      <section className="lobby-sec">
-        <div className="lobby-sec__title">
-          <h3>👑 황금갑옷 미리 입기</h3>
-          <span>
-            해금 {unlockedArmor}/3 · 출격 쇼케이스에 반영
-          </span>
-        </div>
-        <div className="lobby-armors">
-          {ARMOR_PREVIEW.map(a => {
-            const unlocked = a.tier <= unlockedArmor;
-            const selected = meta.previewArmor === a.tier;
-            return (
-              <button
-                key={a.tier}
-                type="button"
-                className={
-                  'lobby-armor' +
-                  (selected ? ' is-selected' : '') +
-                  (unlocked ? '' : ' is-locked')
-                }
-                disabled={!unlocked}
-                aria-pressed={selected}
-                onClick={() => onSelectPreviewArmor(a.tier)}
-              >
-                <span className="lobby-armor__icon" aria-hidden="true">
-                  {a.tier === 0 ? '🥋' : unlocked ? <ItemIcon id={a.icon} size={40} /> : '🔒'}
-                </span>
-                <b>{a.tier === 0 ? a.name : unlocked ? a.name : `??? (${a.tier}단계)`}</b>
-                <em>{unlocked ? a.sub : '상점에서 해금'}</em>
-                {selected && <i className="lobby-armor__pick">착용 중</i>}
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      <div className="inv">
+        <div className="inv__col inv__col--left">{left.map(slot)}</div>
 
-      <section className="lobby-sec">
-        <div className="lobby-sec__title">
-          <h3>🎰 VIP 상점 아이템 도감</h3>
-          <span>
-            {VIP_ITEMS.filter(i => unlockedItems.includes(i.id)).length} / {VIP_ITEMS.length} 해금
-          </span>
+        <div className="inv__center">
+          <div className="inv__showcase">
+            <Showcase art={art} parts={equipped} label="장착한 황금갑옷을 입은 다이스" />
+            <div className="inv__showcase-tag">
+              <span>GRAN TESORO · VIP ROOM</span>
+              <b>{armorSummary(equipped)}</b>
+            </div>
+          </div>
+          <div className="inv__power">
+            {stats.goldenAxe ? (
+              <span className="inv__power-badge is-axe">🪓 필살기: 황금도끼 러시 해금</span>
+            ) : (
+              <span className="inv__power-badge">👊 필살기: 아이언 피스트 (맨몸 전용)</span>
+            )}
+            <span className="inv__count">
+              장착 {equipped.length}/4 · 해금 {meta.collection.armorParts.length}/4
+            </span>
+          </div>
         </div>
-        <ul className="lobby-items">
-          {VIP_ITEMS.map(item => {
-            const owned = unlockedItems.includes(item.id);
-            return (
-              <li
-                key={item.id}
-                className={'lobby-item lobby-item--' + item.tone + (owned ? ' is-owned' : ' is-locked')}
-                title={owned ? item.name + ' — ' + item.badge : '아직 만나지 못한 아이템'}
-              >
-                {owned ? (
-                  <ItemIcon id={item.icon} size={34} />
-                ) : (
-                  <span className="lobby-item__secret" aria-hidden="true">
-                    ?
-                  </span>
-                )}
-                <b>{owned ? item.name : '???'}</b>
-                <em>{owned ? item.badge : '🔒 미발견'}</em>
-              </li>
-            );
-          })}
+
+        <div className="inv__col inv__col--right">{right.map(slot)}</div>
+      </div>
+
+      <section className="inv__stats" aria-label="합산 스탯">
+        <div className="inv__stats-title">
+          <h3>📊 합산 스탯</h3>
+          <span>장착한 부위가 바뀌면 실시간으로 반영된다</span>
+        </div>
+        <ul className="inv__stat-grid">
+          {statRows.map(row => (
+            <li key={row.label} className={row.on ? 'is-on' : ''}>
+              <span>{row.label}</span>
+              <b>{row.value}</b>
+            </li>
+          ))}
         </ul>
       </section>
+    </div>
+  );
+}
 
-      <section className="lobby-sec">
-        <div className="lobby-sec__title">
-          <h3>🏴‍☠️ 밀짚모자 해적단 도감</h3>
-          <span>
-            만남 {STAGES.filter(s => meta.collection.metEnemies.includes(s.id)).length} / {STAGES.length} · 격파{' '}
-            {STAGES.filter(s => meta.collection.defeatedEnemies.includes(s.id)).length} / {STAGES.length}
-          </span>
+/** 상단 헤더 [ 📖 도감 ] — 도감 모달 */
+function CodexModal({ meta, onClose }: { meta: MetaState; onClose: () => void }) {
+  const unlockedItems = meta.collection.unlockedItems;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && !e.repeat) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
+  return (
+    <div className="du-modal" role="dialog" aria-modal="true" aria-labelledby="du-codex-title" onClick={onClose}>
+      <div className="du-modal__box du-modal__box--codex" onClick={e => e.stopPropagation()}>
+        <header className="du-modal__head">
+          <div>
+            <p className="du-kicker">CODEX · COLLECTION</p>
+            <h2 id="du-codex-title">📖 도감</h2>
+          </div>
+          <button type="button" className="du-modal__close" onClick={onClose} aria-label="도감 닫기">
+            ✕
+          </button>
+        </header>
+
+        <div className="du-modal__scroll">
+          <section className="lobby-sec">
+            <div className="lobby-sec__title">
+              <h3>👑 테소로 황금갑옷 4부위</h3>
+              <span>
+                해금 {meta.collection.armorParts.length} / {ARMOR_PARTS.length} · 4스테이지 클리어 뽑기로 해금
+              </span>
+            </div>
+            <ul className="lobby-parts">
+              {ARMOR_PARTS.map(part => {
+                const owned = meta.collection.armorParts.includes(part.id);
+                return (
+                  <li key={part.id} className={'lobby-part' + (owned ? ' is-owned' : ' is-locked')}>
+                    <span className="lobby-part__icon">{owned ? <ItemIcon id={part.icon} size={44} /> : '🔒'}</span>
+                    <div>
+                      <em>{part.slot}</em>
+                      <b>{owned ? part.name : '???'}</b>
+                      <small>{owned ? part.badge : '아직 뽑지 못한 부위'}</small>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section className="lobby-sec">
+            <div className="lobby-sec__title">
+              <h3>🎰 VIP 상점 아이템 도감</h3>
+              <span>
+                {VIP_ITEMS.filter(i => unlockedItems.includes(i.id)).length} / {VIP_ITEMS.length} 해금
+              </span>
+            </div>
+            <ul className="lobby-items">
+              {VIP_ITEMS.map(item => {
+                const owned = unlockedItems.includes(item.id);
+                return (
+                  <li
+                    key={item.id}
+                    className={'lobby-item lobby-item--' + item.tone + (owned ? ' is-owned' : ' is-locked')}
+                    title={owned ? item.name + ' — ' + item.badge : '아직 만나지 못한 아이템'}
+                  >
+                    {owned ? (
+                      <ItemIcon id={item.icon} size={34} />
+                    ) : (
+                      <span className="lobby-item__secret" aria-hidden="true">
+                        ?
+                      </span>
+                    )}
+                    <b>{owned ? item.name : '???'}</b>
+                    <em>{owned ? item.badge : '🔒 미발견'}</em>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section className="lobby-sec">
+            <div className="lobby-sec__title">
+              <h3>🏴‍☠️ 밀짚모자 해적단 도감</h3>
+              <span>
+                만남 {STAGES.filter(s => meta.collection.metEnemies.includes(s.id)).length} / {STAGES.length} · 격파{' '}
+                {STAGES.filter(s => meta.collection.defeatedEnemies.includes(s.id)).length} / {STAGES.length}
+              </span>
+            </div>
+            <ul className="lobby-enemies">
+              {STAGES.map(stage => {
+                const met = meta.collection.metEnemies.includes(stage.id);
+                const defeated = meta.collection.defeatedEnemies.includes(stage.id);
+                return (
+                  <li
+                    key={stage.id}
+                    className={'lobby-enemy' + (met ? ' is-met' : ' is-locked') + (defeated ? ' is-defeated' : '')}
+                    style={{ '--enemy-accent': stage.accent } as CSSProperties}
+                  >
+                    <div
+                      className="lobby-enemy__sprite"
+                      aria-hidden="true"
+                      style={{
+                        backgroundImage: met ? `url(${BASE}assets/sprites/${stage.sprite}-idle.png)` : undefined,
+                      }}
+                    />
+                    <b>{met ? stage.name : '???'}</b>
+                    <em>{met ? stage.title : '미발견'}</em>
+                    <span className={'lobby-enemy__stamp' + (defeated ? ' is-beaten' : '')}>
+                      {defeated ? '격파 ✓' : met ? '만남' : '🔒 잠김'}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         </div>
-        <ul className="lobby-enemies">
-          {STAGES.map(stage => {
-            const met = meta.collection.metEnemies.includes(stage.id);
-            const defeated = meta.collection.defeatedEnemies.includes(stage.id);
-            return (
-              <li
-                key={stage.id}
-                className={'lobby-enemy' + (met ? ' is-met' : ' is-locked') + (defeated ? ' is-defeated' : '')}
-                style={{ '--enemy-accent': stage.accent } as CSSProperties}
-              >
-                <div
-                  className="lobby-enemy__sprite"
-                  aria-hidden="true"
-                  style={{
-                    backgroundImage: met ? `url(${BASE}assets/sprites/${stage.sprite}-idle.png)` : undefined,
-                  }}
-                />
-                <b>{met ? stage.name : '???'}</b>
-                <em>{met ? stage.title : '미발견'}</em>
-                <span className={'lobby-enemy__stamp' + (defeated ? ' is-beaten' : '')}>
-                  {defeated ? '격파 ✓' : met ? '만남' : '🔒 잠김'}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+
+        <footer className="du-modal__foot">
+          <button type="button" className="du-primary" onClick={onClose}>
+            닫기
+          </button>
+        </footer>
+      </div>
     </div>
   );
 }
@@ -444,20 +607,22 @@ export default function Lobby({
   onStart,
   onBuyUpgrade,
   onResetUpgrades,
-  onSelectPreviewArmor,
-  onSettingsChange,
-  onResetMeta,
+  onTogglePart,
   onOpenGuide,
+  onOpenSettings,
+  onOpenDev,
   onUi,
 }: LobbyProps) {
-  const [tab, setTab] = useState<Tab>('sortie');
-  const switchTab = (next: Tab) => {
+  const [tab, setTab] = useState<LobbyTab>('sortie');
+  const [showCodex, setShowCodex] = useState(false);
+  const switchTab = (next: LobbyTab) => {
     if (next !== tab) onUi?.();
     setTab(next);
   };
 
-  const previewArmor = Math.min(meta.previewArmor, meta.collection.unlockedArmor);
+  const equipped = equippedPartsOf(meta);
   const bestStage = meta.best.stage > 0 ? meta.best.stage : '-';
+  const totalUpgradeLevel = UPGRADES.reduce((sum, def) => sum + meta.upgrades[def.id], 0);
 
   return (
     <main className="duel duel--lobby">
@@ -469,10 +634,10 @@ export default function Lobby({
           </div>
 
           <div className="lobby__stats">
-            <div className="lobby__chip" aria-label="보유 테소로 칩">
+            <div className="lobby__chip" aria-label="보유 골드">
               <span aria-hidden="true">🪙</span>
-              <b>{meta.chips}</b>
-              <em>테소로 칩</em>
+              <b>{meta.gold} G</b>
+              <em>골드 (GOLD)</em>
             </div>
             <div className="lobby__best" aria-label="최고 기록">
               <span>최고 기록</span>
@@ -482,14 +647,20 @@ export default function Lobby({
           </div>
 
           <div className="lobby__tools">
+            <button type="button" className="lobby__tool lobby__tool--codex" onClick={() => setShowCodex(true)}>
+              📖 도감
+            </button>
             <button type="button" className="lobby__tool" onClick={onOpenGuide}>
-              ? 가이드
+              가이드
+            </button>
+            <button type="button" className="lobby__tool lobby__tool--dev" onClick={onOpenDev}>
+              🛠️ DEV
             </button>
             <button
               type="button"
               className="lobby__tool lobby__tool--gear"
               aria-label="설정"
-              onClick={() => switchTab('settings')}
+              onClick={onOpenSettings}
             >
               ⚙️
             </button>
@@ -500,60 +671,112 @@ export default function Lobby({
           {tab === 'sortie' && (
             <div className="lobby-tab lobby-tab--sortie">
               <div className="lobby__showcase">
-                <LobbyShowcase art={art} tier={previewArmor} />
+                <Showcase art={art} parts={equipped} label="그란 테소로 VIP룸 — 다이스 대기 모습" />
                 <div className="lobby__showcase-tag">
                   <span>GRAN TESORO · VIP ROOM</span>
-                  <b>{armorName(previewArmor)}</b>
+                  <b>{armorSummary(equipped)}</b>
                 </div>
                 <button
                   type="button"
                   className="lobby__showcase-change"
                   onClick={() => switchTab('inventory')}
                 >
-                  갑옷 미리 입기 →
+                  장비창 →
                 </button>
               </div>
 
-              <div className="lobby-modes" role="radiogroup" aria-label="도전 모드">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === 'normal'}
-                  className={'lobby-mode' + (mode === 'normal' ? ' is-active' : '')}
-                  onClick={() => {
-                    onUi?.();
-                    onSelectMode('normal');
-                  }}
-                >
-                  <b>⚔️ 일반 모드</b>
-                  <small>1 ~ 4스테이지 · 밀짚모자 해적단 4인</small>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === 'endless'}
-                  className={
-                    'lobby-mode' +
-                    (mode === 'endless' ? ' is-active' : '') +
-                    (meta.cleared ? '' : ' is-locked')
-                  }
-                  disabled={!meta.cleared}
-                  onClick={() => {
-                    onUi?.();
-                    onSelectMode('endless');
-                  }}
-                >
-                  <b>{meta.cleared ? '♾️ 무한 모드' : '🔒 무한 모드'}</b>
-                  <small>{meta.cleared ? '4인 순환 · 바퀴마다 강화' : '4스테이지 클리어 후 해금'}</small>
+              <div className="lobby-sortie__side">
+                <div className="lobby-sortie__intro">
+                  <p className="du-kicker">MODE SELECT</p>
+                  <h2>그란 테소로 VIP룸</h2>
+                  <p>맨몸으로 처맞아 기모찌를 모으고, 100%에서 필살기로 되갚는다.</p>
+                </div>
+
+                <div className="lobby-modes" role="radiogroup" aria-label="도전 모드">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === 'normal'}
+                    className={'lobby-mode' + (mode === 'normal' ? ' is-active' : '')}
+                    onClick={() => {
+                      onUi?.();
+                      onSelectMode('normal');
+                    }}
+                  >
+                    <b>⚔️ 일반 모드</b>
+                    <small>1 ~ 4스테이지 · 밀짚모자 해적단 4인</small>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === 'endless'}
+                    className={
+                      'lobby-mode' +
+                      (mode === 'endless' ? ' is-active' : '') +
+                      (meta.cleared ? '' : ' is-locked')
+                    }
+                    disabled={!meta.cleared}
+                    onClick={() => {
+                      onUi?.();
+                      onSelectMode('endless');
+                    }}
+                  >
+                    <b>{meta.cleared ? '♾️ 무한 모드' : '🔒 무한 모드'}</b>
+                    <small>{meta.cleared ? '4인 순환 · 바퀴마다 강화' : '4스테이지 클리어 후 해금'}</small>
+                  </button>
+                </div>
+
+                <div className="lobby-sortie__board" aria-label="진행 현황">
+                  <div>
+                    <span>최고 스테이지</span>
+                    <b>{bestStage}</b>
+                  </div>
+                  <div>
+                    <span>최다 격파</span>
+                    <b>{meta.best.defeats}</b>
+                  </div>
+                  <div>
+                    <span>보유 골드</span>
+                    <b>{meta.gold} G</b>
+                  </div>
+                  <div>
+                    <span>황금갑옷 장착</span>
+                    <b>{equipped.length} / {ARMOR_PARTS.length}</b>
+                  </div>
+                  <div>
+                    <span>해금 부위</span>
+                    <b>{meta.collection.armorParts.length} / {ARMOR_PARTS.length}</b>
+                  </div>
+                  <div>
+                    <span>영구 강화</span>
+                    <b>Lv.{totalUpgradeLevel} / {UPGRADES.length * MAX_UPGRADE_LEVEL}</b>
+                  </div>
+                </div>
+
+                <div className="lobby-sortie__loadout" aria-label="현재 장비와 필살기">
+                  <div className="lobby-sortie__loadout-head">
+                    <span>현재 장비</span>
+                    <b>{armorSummary(equipped)}</b>
+                  </div>
+                  <div className={'lobby-sortie__skill' + (equipped.length > 0 ? ' is-axe' : '')}>
+                    {equipped.length > 0 ? '🪓 필살기: 황금도끼 러시 해금' : '👊 필살기: 아이언 피스트 (맨몸 전용)'}
+                  </div>
+                  <div className="lobby-sortie__parts">
+                    {ARMOR_PARTS.map(part => (
+                      <span key={part.id} className={equipped.includes(part.id) ? 'is-on' : ''}>
+                        {part.slot} · {equipped.includes(part.id) ? part.name : '—'}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <button type="button" className="lobby-start" onClick={onStart}>
+                  <span className="lobby-start__main">게임 시작</span>
+                  <span className="lobby-start__sub">
+                    {mode === 'endless' ? '무한 모드 출격' : '일반 모드 · 1스테이지 프랑키'} <kbd>ENTER</kbd>
+                  </span>
                 </button>
               </div>
-
-              <button type="button" className="lobby-start" onClick={onStart}>
-                <span className="lobby-start__main">게임 시작</span>
-                <span className="lobby-start__sub">
-                  {mode === 'endless' ? '무한 모드 출격' : '일반 모드 · 1스테이지 프랑키'} <kbd>ENTER</kbd>
-                </span>
-              </button>
             </div>
           )}
 
@@ -562,19 +785,7 @@ export default function Lobby({
           )}
 
           {tab === 'inventory' && (
-            <CollectionTab meta={meta} onSelectPreviewArmor={onSelectPreviewArmor} />
-          )}
-
-          {tab === 'settings' && (
-            <div className="lobby-tab lobby-tab--settings">
-              <div className="lobby-tab__head">
-                <div>
-                  <p className="du-kicker">SETTINGS</p>
-                  <h2>⚙️ 설정</h2>
-                </div>
-              </div>
-              <SettingsPanel meta={meta} onChange={onSettingsChange} onReset={onResetMeta} />
-            </div>
+            <InventoryTab meta={meta} art={art} onTogglePart={onTogglePart} onUi={onUi} />
           )}
         </div>
 
@@ -586,7 +797,7 @@ export default function Lobby({
             onClick={() => switchTab('sortie')}
           >
             <span aria-hidden="true">⚔️</span>
-            출격
+            게임 시작
           </button>
           <button
             type="button"
@@ -604,19 +815,11 @@ export default function Lobby({
             onClick={() => switchTab('inventory')}
           >
             <span aria-hidden="true">🎒</span>
-            인벤·도감
-          </button>
-          <button
-            type="button"
-            className={tab === 'settings' ? 'is-active' : ''}
-            aria-current={tab === 'settings' ? 'page' : undefined}
-            onClick={() => switchTab('settings')}
-          >
-            <span aria-hidden="true">⚙️</span>
-            설정
+            인벤토리
           </button>
         </nav>
       </div>
+      {showCodex && <CodexModal meta={meta} onClose={() => setShowCodex(false)} />}
     </main>
   );
 }
