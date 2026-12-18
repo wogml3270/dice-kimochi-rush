@@ -7,7 +7,7 @@
 
 | 항목 | 값 |
 | --- | --- |
-| **현재 버전** | `<NEW_COMMIT>` (2026-12-18) — [소스 커밋](https://github.com/wogml3270/dice-kimochi-rush/commit/<NEW_COMMIT>) |
+| **현재 버전** | `94edd86` (2026-12-18) — [소스 커밋](https://github.com/wogml3270/dice-kimochi-rush/commit/94edd86bb1f23644c7ede0257c83e666d0223974) |
 | **기준 날짜** | 2026-12-18 |
 | **배포 상태** | GitHub Actions `Deploy to GitHub Pages` **성공 확인** — <https://wogml3270.github.io/dice-kimochi-rush/> ([Actions](https://github.com/wogml3270/dice-kimochi-rush/actions/workflows/deploy.yml)) |
 | **테스트** | `npm test` **177개 통과** (12개 파일) · `npm run build`(tsc + vite) 통과 |
@@ -166,7 +166,7 @@ npm run preview  # 빌드 결과 미리보기 (http://127.0.0.1:4173)
 
 | 기준 커밋 | 날짜 | 변경 내용 | 검수 기록 |
 | --- | --- | --- | --- |
-| [`<NEW_COMMIT>`](https://github.com/wogml3270/dice-kimochi-rush/commit/<NEW_COMMIT>) | 2026-12-18 | **황금갑옷 부위별·모션별 스프라이트 전면 재생성**(부위별 오버레이 24시트 + 렌더러 합성), **QA DKR-04~10 수정**, README 버전 관리·플레이 안내 최신화 | DKR-04·05·06·07·08·09·10 해결 · `npm test` **177개 통과** · `npm run build` 통과 · 라이브(Playwright) 재현 검증 스크린샷 `docs/images/qa-20261218-dkr04-10-*.png` · [기록](docs/qa-20261218-dkr04-10-fix.md) |
+| [`94edd86`](https://github.com/wogml3270/dice-kimochi-rush/commit/94edd86bb1f23644c7ede0257c83e666d0223974) | 2026-12-18 | **황금갑옷 부위별·모션별 스프라이트 전면 재생성**(부위별 오버레이 24시트 + 렌더러 합성), **QA DKR-04~10 수정**, README 버전 관리·플레이 안내 최신화 | DKR-04·05·06·07·08·09·10 해결 · `npm test` **177개 통과** · `npm run build` 통과 · 라이브(Playwright) 재현 검증 스크린샷 `docs/images/qa-20261218-dkr04-10-*.png` · [기록](docs/qa-20261218-dkr04-10-fix.md) |
 | [`1112425`](https://github.com/wogml3270/dice-kimochi-rush/commit/1112425) | 2026-12-18 | 와이드 전투 화면, 황금갑옷 4부위, 장비창, DEV 화면 개편 기록 | DKR-04~10 검토 필요 (→ 위 커밋에서 해결) |
 | [`41f5b00`](https://github.com/wogml3270/dice-kimochi-rush/commit/41f5b00) | 2026-12-18 | 로비, 영구 강화, 도감, 가이드 개편 | 기능 변경 이력 |
 | [`4ef0794`](https://github.com/wogml3270/dice-kimochi-rush/commit/4ef0794) | 2026-12-18 | 일본어 보이스 4종과 재생 조건 변경 | 실제 음성 청취 미확인 |
