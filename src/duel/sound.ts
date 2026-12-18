@@ -7,10 +7,26 @@ import type { Sound } from './model';
  *  - lock      : 예고 링이 저스트 구간에 들어오는 순간
  *  - guardJust : 저스트 패기 — 금속성 배리어 + 상승음
  *  - axeHit    : 황금도끼 타격 — 연타 콤보마다 음이 올라간다
- *  - kimochi   : 미리 만들어 둔 중저음 아저씨 보이스(kimochi-1~4.mp3) 랜덤 재생
+ *  - kimochi   : 피격 — 일본어 원작 보이스 "キモティー！！"(1) / "ォオ！イエス！キモティー！"(2)
+ *  - naked     : 맨몸 피격 — 피격과 같은 보이스
+ *  - taunt     : 도발 — "もっと！もっと強く来いよ！！"(3)
+ *  - rushStart : 황금도끼 러시 발동 — "テゾーロ様ぁ！！黄金の斧だぁ！！"(4)
+ *  - armor     : 황금갑옷 착용 — 러시와 같은 보이스(4)
  *
  * 브라우저 speechSynthesis(하이톤 여자 목소리)는 완전히 제거했다.
  */
+type VoiceGroup = 'hit' | 'taunt' | 'special';
+
+/** 대사 성격별 보이스 묶음. pool 값은 kimochi-1~4.mp3 의 0-based 인덱스. */
+export const VOICE_POOLS: Record<VoiceGroup, { pool: number[]; cooldown: number }> = {
+  // 피격: "キモティー！！" 위주, 가끔 "ォオ！イエス！キモティー！"
+  hit: { pool: [0, 0, 1], cooldown: 380 },
+  // 도발: "もっと！もっと強く来いよ！！"
+  taunt: { pool: [2], cooldown: 500 },
+  // 러시 발동·황금갑옷: "テゾーロ様ぁ！！黄金の斧だぁ！！"
+  special: { pool: [3], cooldown: 700 },
+};
+
 export class DuelSound {
   private context: AudioContext | null = null;
   private gain: GainNode | null = null;
@@ -20,8 +36,10 @@ export class DuelSound {
   private moanVoices: AudioBuffer[] = [];
   private enabled = true;
   private hitPitch = 0;
-  private lastMoanAt = 0;
-  private lastMoanIndex = -1;
+  private lastVoiceAt: Record<VoiceGroup, number> = { hit: 0, taunt: 0, special: 0 };
+  private lastVoiceIndex: Record<VoiceGroup, number> = { hit: -1, taunt: -1, special: -1 };
+  /** 재생 중인 보이스 노드 — 시그니처 대사가 나올 때 피격 신음을 끊는다. */
+  private activeVoices: AudioBufferSourceNode[] = [];
 
   unlock() {
     const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -74,6 +92,7 @@ export class DuelSound {
 
   close() {
     if (this.context && this.context.state !== 'closed') void this.context.close().catch(() => {});
+    this.activeVoices = [];
     this.context = null;
     this.gain = null;
     this.noise = null;
@@ -118,26 +137,54 @@ export class DuelSound {
     s.stop(start + time + 0.01);
   }
 
-  /** 미리 생성한 중저음 변태 아저씨 보이스(kimochi-1~4)를 랜덤 재생한다. */
-  private moan() {
+  /**
+   * 상황에 맞는 보이스를 재생한다. 쿨다운·음소거를 그대로 따르고,
+   * 같은 묶음에서 직전에 쓴 대사는 바로 반복하지 않는다.
+   */
+  private moan(group: VoiceGroup = 'hit') {
     const ctx = this.context;
     const main = this.gain;
     if (!ctx || !main || !this.enabled) return;
+    const cfg = VOICE_POOLS[group];
     const now = performance.now();
-    if (now - this.lastMoanAt < 380) return;
-    const ready = this.moanVoices.filter(Boolean);
-    if (ready.length === 0) return;
-    this.lastMoanAt = now;
-    let idx = Math.floor(Math.random() * ready.length) % ready.length;
-    if (ready.length > 1 && idx === this.lastMoanIndex) idx = (idx + 1) % ready.length;
-    this.lastMoanIndex = idx;
+    if (now - this.lastVoiceAt[group] < cfg.cooldown) return;
+    let idx = -1;
+    const pool = cfg.pool.filter(i => this.moanVoices[i]);
+    if (pool.length > 0) {
+      idx = pool[Math.floor(Math.random() * pool.length) % pool.length];
+      if (pool.length > 1 && idx === this.lastVoiceIndex[group]) {
+        idx = pool[(pool.indexOf(idx) + 1) % pool.length];
+      }
+    } else {
+      // 해당 묶음이 아직 디코드되지 않았으면 준비된 아무 보이스나 쓴다.
+      const ready = this.moanVoices.map((b, i) => (b ? i : -1)).filter(i => i >= 0);
+      if (ready.length === 0) return;
+      idx = ready[Math.floor(Math.random() * ready.length) % ready.length];
+    }
+    this.lastVoiceAt[group] = now;
+    this.lastVoiceIndex[group] = idx;
     try {
+      // 시그니처 대사(러시·갑옷)는 겹쳐 들리지 않게 진행 중인 신음을 먼저 끊는다.
+      if (group === 'special' && this.activeVoices.length > 0) {
+        for (const prev of this.activeVoices) {
+          try {
+            prev.stop();
+          } catch {
+            /* 이미 끝난 노드 */
+          }
+        }
+        this.activeVoices = [];
+      }
       const node = ctx.createBufferSource();
-      node.buffer = ready[idx];
-      node.playbackRate.value = 0.96 + Math.random() * 0.08;
+      node.buffer = this.moanVoices[idx];
+      node.playbackRate.value = group === 'hit' ? 0.96 + Math.random() * 0.08 : 1;
       const level = ctx.createGain();
-      level.gain.value = 0.82;
+      level.gain.value = group === 'hit' ? 0.82 : group === 'taunt' ? 0.88 : 0.92;
       node.connect(level).connect(main);
+      node.onended = () => {
+        this.activeVoices = this.activeVoices.filter(n => n !== node);
+      };
+      this.activeVoices.push(node);
       node.start();
     } catch {
       /* 보이스가 없어도 타격음은 난다 */
@@ -195,7 +242,7 @@ export class DuelSound {
         this.grit(480, 0.26, 0.42);
         break;
       case 'kimochi':
-        this.moan();
+        this.moan('hit');
         this.tone(320, 720, 0.18, 0.2, 'sawtooth');
         this.tone(720, 480, 0.16, 0.14, 'triangle', 0.08);
         break;
@@ -203,7 +250,7 @@ export class DuelSound {
         this.tone(520, 880, 0.1, 0.16, 'square');
         this.tone(880, 660, 0.12, 0.12, 'triangle', 0.09);
         this.grit(2200, 0.12, 0.14, 0, 1.4);
-        this.moan();
+        this.moan('taunt');
         break;
       case 'coin':
         this.tone(1180, 1560, 0.06, 0.08, 'triangle');
@@ -215,16 +262,19 @@ export class DuelSound {
       case 'armor':
         [196, 294, 392, 588, 784].forEach((n, i) => this.tone(n, n * 1.5, 0.3, 0.18, 'triangle', i * 0.07));
         this.grit(3000, 0.4, 0.2, 0, 1.1);
+        this.moan('special');
         break;
       case 'naked':
         this.tone(210, 58, 0.22, 0.44);
         this.grit(320, 0.2, 0.34);
         this.tone(90, 60, 0.18, 0.18, 'sine', 0.02);
+        this.moan('hit');
         break;
       case 'rushStart':
         [392, 523, 659, 784].forEach((n, i) => this.tone(n, n, 0.22, 0.15, 'triangle', i * 0.04));
         this.grit(2400, 0.3, 0.22, 0, 1.5);
         this.hitPitch = 0;
+        this.moan('special');
         break;
       case 'axeSwing':
         this.grit(1700, 0.06, 0.14, 0, 1.6);
